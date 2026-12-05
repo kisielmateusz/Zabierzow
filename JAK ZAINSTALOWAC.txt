@@ -1,0 +1,41 @@
+ZABIERZÓW „Zb” – symulator pulpitu dyżurnego ruchu
+Aplikacja (PWA) na telefon, tablet i komputer – na użytek własny i dla znajomych.
+
+ZAWARTOŚĆ FOLDERU
+  index.html              – cała aplikacja
+  manifest.webmanifest    – nazwa, ikona, pełny ekran, orientacja pozioma
+  sw.js                   – działanie offline (pliki zapisują się w pamięci urządzenia)
+  icon-*.png              – ikony
+
+DLACZEGO TRZEBA TO WRZUCIĆ NA STRONĘ
+Telefon pozwala „zainstalować” aplikację z ikoną tylko wtedy, gdy jest otwarta
+z adresu https://. Sam plik otwarty z pamięci telefonu działa, ale bez ikony,
+pełnego ekranu i trybu offline. Wystarczy darmowy hosting plików, np. GitHub Pages.
+
+KROK 1 – wrzucenie na GitHub Pages (raz, ok. 10 minut)
+  1. Załóż darmowe konto na github.com.
+  2. „New repository” → nazwa np. zabierzow → Public → Create.
+  3. „uploading an existing file” → przeciągnij WSZYSTKIE pliki z tego folderu → Commit changes.
+  4. Settings → Pages → Source: „Deploy from a branch”, Branch: main, folder: / (root) → Save.
+  5. Po 1–2 minutach strona działa pod adresem:  https://TWOJ-LOGIN.github.io/zabierzow/
+  Ten link wysyłasz znajomym.
+
+KROK 2 – instalacja
+  Android (Chrome):  otwórz link → menu ⋮ → „Zainstaluj aplikację” / „Dodaj do ekranu głównego”.
+  iPhone (Safari):   otwórz link → Udostępnij → „Do ekranu początkowego”.
+  Komputer (Chrome/Edge): otwórz link → ikona instalacji w pasku adresu.
+  Po pierwszym uruchomieniu aplikacja działa także bez internetu.
+
+AKTUALIZACJA
+  Gdy dostaniesz nową wersję – podmień pliki w repozytorium (Add file → Upload files).
+  Telefon pobierze nową wersję przy następnym uruchomieniu z internetem.
+
+OBSŁUGA NA TELEFONIE
+  – Najlepiej w poziomie. Pulpit przewijasz palcem w bok, ⇔ dopasowuje go do szerokości, +/− zoom.
+  – ⛶ – pełny ekran (w zainstalowanej aplikacji włącza się sam).
+  – Dolny pasek: Pulpit / Rozkład / Radio / Dysp. / Dziennik / Więcej (zapis dyżuru, pomoc).
+    Czerwona liczba przy Radio i Dysp. = meldunki czekające na „Przyjąłem”.
+  – Zapis dyżuru jest osobny na każdym urządzeniu; do przeniesienia służy „Kopiuj zapis” / „Wklej zapis”.
+
+Uwaga: symulator służy do nauki i zabawy. Rozkład to stan z 07.12.2026, ruch towarowy jest ćwiczeniowy,
+układ stacji wg schematu A. Karwata (stan 2020). To nie jest produkt PKP PLK ani producenta urządzeń srk.
