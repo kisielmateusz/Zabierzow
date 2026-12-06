@@ -1,0 +1,1553 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Symulator nastawni Zabierzów</title>
+<style>
+/* VOICE: rzeczowy pulpit dyżurnego ruchu, nic ozdobnego
+   IDEA: ekran komputerowego urządzenia srk (styl zbliżony do Ebilock 950)
+   PICTURE: czarny pulpit z układem torowym stacji Zabierzów
+   COLOUR and TYPE: czerń pulpitu, szarość torów, zieleń/czerwień/biel stanów; Arial jak w Windows
+   LAYOUT: pasek sterowania, pulpit na całą szerokość, pod nim rozkład + semafor + dziennik */
+:root{color-scheme:dark;--bg:#0b0b0b;--panel:#151515;--line:#333;--ink:#e6e9ec;--dim:#9aa3ad;--acc:#ffd21f;--red:#ff3b30;--grn:#2fe060}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Arial,Helvetica,sans-serif;overflow-x:clip}
+button{font:inherit;color:var(--ink);background:#2a3037;border:1px solid #3c444d;border-radius:3px;padding:7px 11px;min-height:36px;cursor:pointer}
+button:hover{background:#353c45}button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button.on{background:#ffd21f;color:#111;border-color:#ffd21f;font-weight:700}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.pick{position:fixed;inset:0;z-index:100;background:#000d;display:flex;align-items:center;justify-content:center;padding:16px}
+.pick[hidden]{display:none}
+.pbox{background:#111;border:1px solid #444;padding:20px 22px;max-width:520px;width:100%;display:flex;flex-direction:column;gap:10px}
+.pbox h1{font-size:19px;margin:0;color:#ffd21f}.pbox p{margin:0 0 6px;color:#9aa3ad;font-size:13px}
+.pbox button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:12px 14px;background:#1d2228;border:1px solid #3c444d}
+.pbox button b{font-size:16px;color:#fff}.pbox button small{color:#9aa3ad;font-size:12.5px}.pbox button:hover{background:#2a3037;border-color:#ffd21f}
+.hrs{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px;color:#9aa3ad;font-size:13px}.pbox .hrs button{display:inline-block;padding:6px 10px;min-height:32px}.pbox .hrs button.on{background:#ffd21f;color:#000;border-color:#ffd21f;font-weight:700}
+.scrTabs{display:flex;gap:4px;justify-content:center;margin-top:4px}.scrTabs[hidden]{display:none}
+.scrTabs button{min-height:26px;padding:2px 10px;font-size:12px;background:#111;color:#bbb;border:1px solid #555;border-radius:0}
+.scrTabs button.on{background:#ffd21f;color:#000;border-color:#ffd21f;font-weight:700}
+small.pst{color:#9fe8b0;font-weight:700}i.pass{color:#b9c2cc}
+</style>
+<div id="pick" class="pick" hidden><div class="pbox"><h1>Symulator nastawni – wybierz posterunek</h1><p>Dyżur 07.12.2026 (poniedziałek), 06:00–18:00</p>
+<div class="hrs" id="pickH"><span>Początek dyżuru:</span><button data-h="6" class=on>06:00</button><button data-h="8">08:00</button><button data-h="10">10:00</button><button data-h="12">12:00</button><button data-h="14">14:00</button><button data-h="16">16:00</button></div>
+<button data-join="1"><b>Dołącz do gry kolegi</b><small>kolega musi mieć otwarty ten sam artefakt i kliknąć „Otwórz grę”</small></button><p id="joinInfo" style="color:#ffb4a9;font-size:13px;margin:0"></p>
+<button data-mode="zb"><b>Zabierzów</b><small>posterunek „Zb”, linia 133 – sąsiedzi: Krzeszowice, Kraków Mydlniki (automatycznie)</small></button>
+<button data-mode="mn"><b>Kraków Mydlniki</b><small>posterunek „Mn”, linie 133, 118 i 095 – sąsiedzi automatycznie</small></button>
+<button data-mode="kl"><b>Kraków Lotnisko</b><small>posterunek „KL”, linia 118 – stacja końcowa przy lotnisku, sąsiad Mydlniki (automatycznie)</small></button>
+<button data-mode="lcs"><b>LCS Kraków Mydlniki</b><small>Mydlniki, Zabierzów i Kraków Lotnisko z jednego pulpitu – trzy przełączane ekrany (F1 / F2 / F3)</small></button>
+</div></div>
+<style>
+.scs{background:#000;color:#cfcfcf;border-bottom:1px solid #333}
+.scsTop{display:grid;grid-template-columns:1fr auto 1fr;align-items:start;padding:8px 12px 0;font-size:13px}
+.ind{display:flex;gap:10px;align-items:center}
+.ind span{border:1px solid currentColor;padding:0 4px;font:700 12px/16px Arial}
+.ind .v{color:#3f3;background:#063}.ind .a{color:#aaa}.ind .pol{color:#3f3;margin-left:40px}.ind .kz{color:#ff0;background:#330}
+.ttl{text-align:center;line-height:1.25}.ttl .lg{color:#ff0;font-size:12px}.ttl .md{color:#999;font-size:11px;margin-top:6px}.ttl .st{color:#ff0;font-size:26px;letter-spacing:.5px}
+.clk{justify-self:end;text-align:right}.clk b{color:#fff;font:700 16px Arial;font-variant-numeric:tabular-nums}
+.clk i{display:inline-block;width:12px;height:14px;vertical-align:-2px}.clk .sz{color:#999;font-size:11px;margin-top:3px}.clk .sz b{font-size:12px}
+.deskScroll{overflow-x:auto}
+#desk{display:block;height:auto}
+#desk text{font-family:Arial,Helvetica,sans-serif}
+.blink{animation:bl .8s steps(1) infinite}@keyframes bl{50%{opacity:.15}}
+.scsBot{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;padding:8px 10px;border-top:1px solid #222;background:#000}
+.scsBot input[type=text]{font:14px Arial;background:#000;color:#fff;border:1px solid #888;padding:6px 8px;min-height:34px;width:min(380px,100%)}
+.scsBot button{background:#e8e8e8;color:#000;border:1px solid #888;border-radius:0;min-height:30px;padding:3px 10px;font-size:13px}
+.scsBot button:hover{background:#fff}.scsBot button.on{background:#ffd21f;border-color:#a88a00}
+.scsBot .sep{width:1px;height:26px;background:#333;margin:0 2px}
+.scsBot label{color:#999;font-size:12px;display:flex;gap:4px;align-items:center}
+.msg{flex:1 1 300px;font-size:13px;color:#cfe;background:#06100a;border:1px solid #1d3326;padding:6px 10px;min-height:34px}
+.msg.err{color:#ffd0cc;background:#1c0806;border-color:#5a2420}
+.grp{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.grp .lbl{color:var(--dim);font-size:12px}
+</style>
+<section class="scs" id="deskwrap">
+  <div class="scsTop">
+    <div class="ind"><span class="v">V</span><span class="a">A</span><span class="pol">POŁ</span><span class="kz" title="Komputer zależnościowy – oba kanały sprawne">KZ 1·2</span></div>
+    <div class="ttl"><div class="lg" id="stLg">Zalogowany: Zb</div><div class="md" id="stMd">MIEJSCOWY</div><div class="st" id="stName">ZABIERZÓW</div><div id="scrTabs" class="scrTabs" hidden></div></div>
+    <div class="clk"><b id="clock">05:55:00</b> <i style="background:#f00"></i><i style="background:#0c0"></i><i style="background:#00f"></i><div class="sz">licznik Sz: <b id="szc">0</b></div></div>
+  </div>
+  <div class="deskScroll"><svg id="desk" viewBox="0 92 2560 266" role="img" aria-label="Pulpit stacji Zabierzów"></svg></div>
+  <div class="scsBot">
+    <input type="text" id="cmdIn" autocomplete="off" spellcheck="false" placeholder="polecenie, np. PP B F  ·  ZW 13  ·  SZ S  ·  ZK 1K" aria-label="Linia poleceń"><button id="bExec">Wykonaj</button>
+    <span class="sep"></span>
+    <button data-cmd="PP" class="on" title="Przebieg pociągowy: kliknij semafor początkowy, potem docelowy">PP</button>
+    <button data-cmd="PM" title="Przebieg manewrowy">PM</button>
+    <button data-cmd="ZP" title="Zwolnienie przebiegu: kliknij semafor początkowy">ZP</button>
+    <button data-cmd="ZW" title="Przestawienie zwrotnicy: kliknij numer zwrotnicy">ZW</button>
+    <button data-cmd="ZK" title="Zmiana kierunku blokady: kliknij żółtą strzałkę">ZK</button>
+    <button data-cmd="SZ" title="Sygnał zastępczy: kliknij semafor (z potwierdzeniem)">Sz</button>
+    <button data-cmd="ZT" title="Zamknięcie / otwarcie toru stacyjnego: kliknij tor">ZT</button>
+    <button id="bEsc" title="Anuluj wybór (Esc)">Esc</button>
+    <span class="sep"></span>
+    <button id="bPlay">▶ Start</button><button data-sp="1" class="on">×1</button><button data-sp="5">×5</button><button data-sp="10">×10</button><button data-sp="15">×15</button>
+    <span class="sep"></span>
+    <button id="zOut" aria-label="Pomniejsz">−</button><button id="zIn" aria-label="Powiększ">+</button><button id="bFit" title="Dopasuj pulpit do szerokości ekranu">⇔</button><button id="bFull" title="Pełny ekran">⛶</button>
+    <label><input type="checkbox" id="cAsp"> kody sygnałów i prędkości</label>
+    <button id="bAlarm" title="Potwierdź wszystkie oczekujące meldunki">Potwierdź alarm</button>
+    <div class="msg" id="msg">Wpisz polecenie lub wybierz je przyciskiem i kliknij semafor początkowy, potem docelowy.</div>
+  </div>
+</section>
+
+<style>
+.low{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(0,1fr);gap:0;border-top:1px solid var(--line)}
+.low>div{padding:12px 14px}
+.low h2{font-size:14px;margin:0 0 8px;color:var(--dim);font-weight:700}
+.tt{max-height:420px;overflow:auto;border:1px solid var(--line)}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:5px 7px;border-bottom:1px solid #262b31;text-align:left;white-space:nowrap}
+th{position:sticky;top:0;background:#20252b;color:var(--dim);font-weight:700;font-size:12px}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.act td{background:#1b2a1f}.trk{min-height:26px;padding:1px 10px;font-weight:700}td.diff{color:#ffb4a9;font-weight:700}tr.gone td{color:#6b737c}tr.late td.d{color:#ff8a80}tr.ok td.d{color:#7fe39a}
+.ic{color:#ffd21f;font-weight:700}
+.side{border-left:1px solid var(--line);display:flex;flex-direction:column;gap:14px}
+.radio{height:340px;overflow:auto;background:#0b0f0c;border:1px solid var(--line);padding:4px 8px;font-size:13px}.radio .m{padding:5px 0;border-bottom:1px solid #1a221d}.radio .tm{color:#6b737c;font-variant-numeric:tabular-nums;margin-right:6px}.radio .who{font-weight:700;margin-right:4px}.r-ms{color:#7fd0ff}.r-kp{color:#c9a7ff}.r-sd{color:#ffb86b}.r-zb{color:#ffd21f}.radio .m.alarm{background:#2a1110}.radio.dk{height:200px}.r-dk{color:#8ff0c0}.sug{color:#ffd21f;font-size:11px;margin-left:4px}.radio button{min-height:26px;padding:1px 9px;margin-left:6px;font-size:12px;background:#3a3216;border-color:#6b5a1a}
+.sigv{display:flex;gap:14px;align-items:flex-start;background:var(--panel);border:1px solid var(--line);padding:10px;border-radius:4px}
+.sigv svg{flex:none}
+.sigv b{font-size:18px}.sigv p{margin:4px 0 0;color:var(--dim);font-size:13px}
+.log{height:230px;overflow:auto;font-size:12.5px;background:#0e1013;border:1px solid var(--line);padding:6px 8px;font-variant-numeric:tabular-nums}
+.log div{padding:1px 0}.log .w{color:#ffb4a9}.log .g{color:#9fe8b0}
+.stats{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--dim);margin-top:8px}.stats b{color:var(--ink)}
+details{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:8px 12px;font-size:13px}
+details summary{cursor:pointer;font-weight:700}details li{margin:3px 0}
+.note{font-size:12px;color:var(--dim);margin:6px 0 0}
+@media(max-width:900px){.low{grid-template-columns:1fr}.side{border-left:0;border-top:1px solid var(--line)}}
+</style>
+<section class="low">
+  <div class="pane" id="pTT">
+    <h2 style="display:flex;flex-wrap:wrap;gap:8px;align-items:center" id="ttTitle">Rozkład jazdy – dyżur 07.12.2026, 06:00–18:00</h2>
+    <div class="tt"><table><thead id="tth"></thead><tbody id="ttb"></tbody></table></div>
+    <div class="stats" id="stats"></div>
+    <p class="note">Opóźnienia są losowane przy każdym uruchomieniu (zwykle 0–4 min, czasem kilkanaście–kilkadziesiąt). Informację o opóźnieniu dostajesz, gdy pociąg wjeżdża na szlak. Tor planowy przyjęty: na Kraków tor 1, na Krzeszowice tor 2 – kliknij, aby zmienić. <button id="bNew" style="min-height:26px;padding:2px 10px">Nowy losowy dzień</button></p>
+    <p class="note">Dyżur 07.12.2026: pociągi z postojem i tory wg Portalu Pasażera (Twoje zrzuty); pociągi PKP IC bez postoju wg odjazdów/przyjazdów Kraków Gł. (europodroze.pl), czas w Zabierzowie szacowany jako Kraków Gł. ± 13 min; pociągi towarowe (TME, TMS, TCE, TNE, TGE, LTE) są ćwiczeniowe – wstawione w luki ≥ 15 min, nie pochodzą z rzeczywistego rozkładu.</p>
+    <p class="note"><b>Kraków Mydlniki</b>: pociągi z postojem, godziny odjazdu i tory wg Portalu Pasażera (Twoje zrzuty, 07.12.2026). Przejazdy bez postoju (IC, pociągi przyspieszone, towarowe) mają czas szacowany „~” (±3–5 min od Zabierzowa), towarowe tor 3 na Kraków / 6 od Podłęża. <b>Kraków Bronowice</b>: postój mają wszystkie pociągi stające w Zabierzowie (wg Ciebie); godziny szacowane – 3 min od Mydlnik. Pociągi lotniskowe SKA1: przyjazdy i odjazdy w Krakowie Lotnisku wg Portalu Pasażera; czasy na przystankach i przejazd przez Mydlniki wg przykładowych pociągów 33305 i 33204 (takt 30 min) – oznaczone „~”. Przyjazd / odjazd: przy przejeździe bez zatrzymania obie godziny są takie same i pisane kursywą; przyjazdy w Zabierzowie i Mydlnikach wg Portalu Pasażera (Twoje zrzuty); „~” = szacunek (odjazd − 1 min).</p>
+  </div>
+  <div class="side">
+    <div class="pane" id="pRadio">
+      <h2>Radiotelefon</h2>
+      <div class="radio" id="radio" aria-live="polite"></div>
+    </div>
+    <div class="pane" id="pDk"><h2>Dyspozytor (telefon)</h2><div class="radio dk" id="dk" aria-live="polite"></div></div>
+    <div class="pane" id="pLog"><h2>Dziennik ruchu</h2><div class="log" id="log"></div></div>
+    <div class="pane" id="pMore"><div id="mpBox" hidden><h2>Gra z kolegą</h2><div class="grp"><span>Kolega prowadzi:</span><span id="mpSt" style="display:flex;flex-wrap:wrap;gap:4px 12px"></span><button id="mpGo">Otwórz grę</button></div><p class="note" id="mpInfo">Ty liczysz symulację (zegar, pociągi, zapis), kolega widzi to samo na żywo i steruje wybranym posterunkiem.</p><p class="note" id="mpPeers"></p></div><div class="save"><h2>Zapis dyżuru</h2>
+      <div class="grp"><button id="bMode">Zmień posterunek</button><button id="bSave">Zapisz</button><button id="bLoad">Wczytaj</button><button id="bCopy">Kopiuj zapis</button><button id="bPaste">Wklej zapis…</button></div>
+      <p class="note" id="saveInfo">Autozapis co minutę w tej przeglądarce. „Kopiuj zapis” daje tekst, który wkleisz na innym komputerze.</p>
+      <div id="pasteBox" hidden><textarea id="pasteTa" rows="4" style="width:100%;font:12px monospace;background:#0e1013;color:var(--ink);border:1px solid var(--line)" placeholder="Wklej tu skopiowany zapis dyżuru"></textarea><button id="bPasteGo">Wczytaj z tekstu</button></div>
+    </div>
+    <details><summary>Jak obsługiwać</summary><ul>
+      <li><b>Posterunek</b> wybierasz na starcie (Zabierzów, Kraków Mydlniki albo LCS Kraków Mydlniki); zmiana – „Zmień posterunek” w panelu zapisu. W <b>LCS</b> przełączasz ekrany przyciskami pod nazwą stacji albo klawiszami F1 / F2. Ostatni odstęp SBL między Zabierzowem a Mydlnikami (596–608N/612 i 597–609/613N) jest jednym odcinkiem widocznym na obu ekranach. W linii poleceń nazwy dotyczą bieżącego ekranu; inną stację wskażesz przedrostkiem, np. <code>Zb:A</code>, <code>Mn:B</code>, <code>KL:G1</code>.</li>
+      <li><b>Mydlniki – strzałki szlaków</b>: 1Z/2Z (Zabierzów), 1L/2L (Lotnisko), 1KG/2KG (Kraków Gł., linia 133), KGU, KGY, KGP (Kraków Gł., linia 118), Pd1/Pd2 (Podłęże, linia 095). Przykłady: <code>B 1KG</code>, <code>S E2</code>, <code>E2 2Z</code>, <code>B Pd1</code>, <code>G KGP</code>, <code>PM Tm4 13</code>, <code>ZW Wk1</code>.</li>
+      <li><b>Przystanek Kraków Bronowice</b>: pociągi z postojem stają, kierownik zgłasza „gotowy do odjazdu” i pociąg odjeżdża wg rozkładu (bez semafora przy peronie).</li>
+      <li><b>Linia poleceń</b> (Enter lub „Wykonaj”): <code>PP B F</code> (albo samo <code>B F</code>), <code>PM Tm6 N</code>, <code>ZP B</code>, <code>ZW 13</code>, <code>SZ S</code>, <code>ZT 3</code>, <code>ZK 1K</code> – szlaki 1K/2K (Krzeszowice), 1M/2M (Mydlniki).</li>
+      <li>Kolory: tor szary – wolny, zielony – przebieg pociągowy, biały – manewrowy, czerwony – zajęty; semafor: zielony grot – sygnał zezwalający, szary – „Stój”, czerwony – „Stój” przy zajętym odcinku przed semaforem, biały migający – Sz; tarcza Tm: szary szewron Ms1, biały Ms2; żółte strzałki – kierunek blokady.</li>
+      <li><b>PP</b> – przebieg pociągowy: klik semafor początkowy, potem docelowy. <b>Wyjazd:</b> klik semafor wyjazdowy, potem żółtą strzałkę blokady szlaku (1K, 2K, 1M, 2M) – albo w linii poleceń <code>E 2K</code>, <code>M 1M</code>.</li>
+      <li><b>Przebieg złożony</b>: w trybie PP kliknij semafor początkowy i od razu odległy cel – kolejny semafor dalej albo strzałkę szlaku – a symulator ułoży wszystkie przebiegi po drodze (np. B → strzałka 1M = B→F, F→M, M→597). Wybiera drogę z najmniejszą liczbą zwrotnic w położeniu minus (tu tor 1b). Inną drogę wymuszasz punktem pośrednim: najpierw B → N, potem N → strzałka 1M, albo w linii poleceń <code>B N 1M</code>. Gdy któregoś odcinka nie da się ułożyć, cały przebieg jest wycofywany.</li>
+      <li>Numer pociągu stoi na odcinku zajmowanym przez czoło. Gdy ten odcinek jest poza ekranem, numer przyklejony jest do krawędzi ekranu (ramka przerywana) – dotknij go, aby przewinąć pulpit do pociągu.</li>
+      <li><b>PM</b> – przebieg manewrowy: od tarczy Tm lub semafora z „m”, do kolejnej tarczy, kozła albo wskaźnika <b>W5</b> (granica przetaczania przy wjazdach: W5K2, W5K1 od Krzeszowic, W5M2, W5M1 od Mydlnik), np. <code>PM E W5K2</code>.</li>
+      <li><b>Wykolejnica Wk1</b> (tor 3a): polecenie ZW + klik na Wk1 albo <code>ZW Wk1</code>. Przebieg przez Wk1 (z/na tor 3a) wymaga zdjętej wykolejnicy – symulator zdejmie ją sam; przebieg po torze 1 przez zwrotnice 5/6 w położeniu + zakłada ją i blokuje jako ochronę boczną. Najechanie na założoną wykolejnicę = wykolejenie.</li>
+      <li><b>ZP</b> – zwolnienie przebiegu. Gdy przed semaforem jest pociąg, zwolnienie następuje po 3 min (pociągowy) lub 30 s (manewrowy).</li>
+      <li><b>ZW</b> – przestawienie zwrotnicy niezablokowanej w przebiegu i niezajętej.</li>
+      <li><b>ZK</b> – zmiana kierunku SBL na wolnym szlaku (sąsiednia stacja zgadza się automatycznie).</li>
+      <li><b>Sz</b> – sygnał zastępczy na wybranym semaforze, po potwierdzeniu, zawsze (także przy nieułożonej drodze lub zajętym torze). Świeci 90 s lub do minięcia semafora; zwiększa licznik. Maszynista jedzie najwyżej 40 km/h do następnego semafora i zatrzymuje się przed przeszkodą. Przejazd po zwrotnicy ustawionej na niewłaściwy kierunek (jazda „od ostrza” z boku) kończy się rozpruciem – zwrotnica jest potem uszkodzona.</li>
+      <li><b>Dyspozytor</b> (telefon) zapowiada opóźnienia ok. 25 min wcześniej i proponuje kolejność – np. przyjęcie osobowego lub towarowego na tor 3 i przepuszczenie IC. Propozycja pojawia się też w tabeli („dysp.: 3”).</li>
+      <li><b>Zdarzenia losowe</b>: potrącenie osoby na szlaku (tor szlakowy zamknięty ok. 2 h, sąsiedni wstrzymany 15 min, potem ruch jednotorowy – zmieniasz kierunek blokady ZK) oraz awaria pojazdu na szlaku (postój 15–30 min).</li>
+      <li><b>Zapis dyżuru</b>: „Zapisz”/„Wczytaj” w tej przeglądarce (plus autozapis co minutę), „Kopiuj zapis”/„Wklej zapis” do przeniesienia na inny komputer.</li>
+      <li><b>ZT</b> – zamknięcie/otwarcie toru stacyjnego (1a, 1b, 2, 3, 3a, 3b) – np. na prośbę służby drogowej. Na tor zamknięty nie ułożysz przebiegu.</li>
+      <li>Kanał radiowy: gdy na semaforze jest sygnał zezwalający, kierownik podaje „Pociąg nr … gotowy do odjazdu”, pociąg zamyka drzwi i odjeżdża; maszynista zgłasza brak wjazdu po minięciu ostatniego semafora SBL i postój przed semaforem; meldunki o nieprawidłowościach potwierdzasz przyciskiem „Przyjąłem”.</li>
+      <li>Przebieg zwalnia się odcinkowo za przejeżdżającym pociągiem. Semafor wraca na „Stój” po zajęciu pierwszego odcinka za nim.</li>
+      <li>Gdy pociąg minie semafor, ten semafor jest od razu wolny do nowego przebiegu – możesz wpuścić następny pociąg na sąsiedni tor (np. S → G na tor 3 albo S → H na tor 1b), choć poprzedni przebieg zwalnia się jeszcze odcinkowo.</li>
+      <li>Pociąg z postojem odjeżdża z peronu dopiero, gdy najbliższy semafor (lub jego powtarzacz) zezwala na jazdę – nie wyprawiasz go, to czeka. Pociąg bez postoju zatrzyma się przed semaforem wskazującym „Stój”.</li>
+      <li>Przykład wyprzedzania na Krzeszowice: osobowy S → E na tor 2 (czeka bez wyjazdu), IC S → G na tor 3, potem G → D i D → 544; osobowy wyprawiasz E → 544 po przejeździe IC.</li>
+    </ul></details>
+    <details><summary>Założenia i uproszczenia – do weryfikacji</summary><ul>
+      <li>Układ torów, oznaczenia i liczby na semaforach (np. A<sup>1/4</sup>, F<sup>1/3/4/m</sup>) według schematu A. Karwata, stan III 2020. Cyfra „3” przy F (S6–S9) nie jest modelowana – nie wiem, dla której drogi jest stosowana.</li>
+      <li>Przebiegi wyznaczane są automatycznie z układu torowego (bez tablicy zależności stacji); brak drogi ochronnej i ochrony bocznej.</li>
+      <li>Wygląd pulpitu i kolory odwzorowują styl Ebilock 950 w przybliżeniu – to nie kopia oprogramowania producenta.</li>
+      <li>Zwrotnice sprzęgnięte 5/6 i 11/13 przestawiają się razem: 5+ i 6+ (tor 3 ↔ 3a – droga ochronna przy jeździe torem 1), 11+ i 13+ (tor 3 ↔ 3b). Położenia minus prowadzą przez połączenie torów 1 i 3.</li>
+      <li>Prędkość szlakowa 120 km/h, rozjazdy w kierunku zwrotnym 60 km/h; długości torów przybliżone; czas przestawienia zwrotnicy 4 s; czasy zwalniania 3 min / 30 s.</li>
+      <li>Sąsiednie posterunki (Krzeszowice, Kraków Lotnisko, Kraków Główny, Podłęże, a w trybie pojedynczej stacji także Mydlniki / Zabierzów) działają automatycznie.</li>
+      <li>Wskazania sygnałów: Ie-1 (S1–S5, S6–S9 przy 100 km/h, S10–S13 przy 40 km/h, S10a–S13a przy 60 km/h, Ms1, Ms2, Sp1–Sp4).</li>
+      <li><b>Kraków Lotnisko – do weryfikacji</b> (schemat A. Karwata, stan IX 2015, rysowany lustrzanie – lotnisko po lewej): tory 2d i 1c przy peronie lotniska kończą się tarczami zaporowymi Z2/Z1; pociąg z Krakowa kończy tam bieg i ten sam skład odjeżdża jako najbliższy pociąg do Krakowa z tego toru (pojawia się nowy numer ok. 10 min przed odjazdem). Tor 1 / tor 2 z Portalu Pasażera = tory 1c / 2d. Na linii 118 tor 1 prowadzi do lotniska, tor 2 do Krakowa (wg Portalu Pasażera; na schemacie z 2015 r. perony Olszanicy są numerowane odwrotnie). Kierunki SBL 93/93N, 94/94N przyjąłem tak, by pasowały do schematu Mydlnik (2023). Tarcze Tm14–Tm20, rozjazdy 15, 21–23 i tor 21a pominąłem; bocznice WBK 307 i PKN Orlen są tylko ślepymi torami. Szlak Mydlniki – Lotnisko: 3 odstępy w każdą stronę (85/84 ≈ km 8,4–8,5, 93/94 ≈ km 9,3–9,4), przystanki Młynówka i Zakliki w odstępie przy Mydlnikach, Olszanica przy Lotnisku.</li>
+      <li><b>Kraków Mydlniki – do weryfikacji</b> (wg schematu A. Karwata, stan II 2023, odczytanego z obróconych wycinków):
+        <ul><li>SBL 608N i 612 (oraz 609 i 613N) postawiłem w jednym miejscu – na schemacie stoją kilkaset metrów od siebie.</li>
+        <li>Tarcze Tm3, Tm7, Tm9, Tm10, Tm11, Tm12, Tm13 – kierunek przyjęty z zasady „tarcza po prawej stronie toru”, położenie przybliżone. Tarcze po stronie wschodniej (Tm41–44, Tm51, Tm61) oraz wszystkie wskaźniki W5 w Mydlnikach dodałem sam jako granice manewrów – na schemacie ich numerów i położeń nie odczytałem.</li>
+        <li>J i H (kierunek Lotnisko) potraktowane jako semafory wyjazdowe tuż za wjazdowymi F i G.</li>
+        <li>Zasadnicze kierunki szlaków 118 i 095 (KGU, KGY, KGP, Pd1, Pd2) przyjąłem sam; na szlakach bez odczytanych SBL (KGU, KGY, Pd1, Pd2) jest jeden odstęp do granicy pulpitu.</li>
+        <li>Plus/minus zwrotnic i prędkości na zwrot (40/60/100 km/h) – wg oznaczeń „km/h” na schemacie tam, gdzie były czytelne, w pozostałych 60 km/h.</li>
+        <li>Zwrotnice w Mydlnikach nie są sprzęgnięte parami (w Zabierzowie 5/6 i 11/13 – wg Twoich wskazówek).</li>
+        <li>Szlak Zabierzów – Kraków Mydlniki wg kilometrażu linii 133 (Zabierzów km 57,515, Zabierzów Rząska 59,760, Kraków Mydlniki Wapiennik 61,954, Kraków Mydlniki 63,304) i numerów SBL (596/597 ≈ km 59,6–59,7; 608N/609 ≈ 60,8–60,9; 612/613N ≈ 61,2–61,3): w każdym kierunku 3 odstępy. Przystanki: Rząska tuż za SBL 596/597 (wspólny środkowy odstęp), Wapiennik w odstępie przed wjazdem do Mydlnik. Godziny na przystankach szacowane (Rząska 3 min od Zabierzowa, Wapiennik 2 min od Mydlnik); stają pociągi stające w Mydlnikach. Przystanki na linii 118 (Młynówka, Zakliki, Olszanica) jeszcze nie są wstawione.</li></ul></li>
+    </ul></details>
+    </div>
+  </div>
+</section>
+<nav class="tabs" id="tabs" aria-label="Panele">
+  <button data-pane="desk" class="on">Pulpit</button><button data-pane="pTT">Rozkład</button><button data-pane="pRadio">Radio <b class="bd" id="bdR"></b></button><button data-pane="pDk">Dysp. <b class="bd" id="bdD"></b></button><button data-pane="pLog">Dziennik</button><button data-pane="pMore">Więcej</button>
+</nav>
+<style>
+html,body{-webkit-tap-highlight-color:transparent}
+.tabs{display:none}
+.bd{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:#d00;color:#fff;font-size:11px;line-height:18px}.bd:empty{display:none}
+#bFull,#bFit{display:none}
+body.mob{padding-bottom:calc(52px + env(safe-area-inset-bottom))}
+body.mob #bFull,body.mob #bFit{display:inline-block}
+body.mob .scsTop{padding:4px 8px 0;padding-top:max(4px,env(safe-area-inset-top))}
+body.mob .ind .a,body.mob .ind .kz,body.mob .ttl .lg,body.mob .ttl .md{display:none}.body.mob .ind .pol{margin-left:8px}
+body.mob .ttl .st{font-size:18px}
+body.mob #desk{touch-action:pan-x pan-y}
+body.mob .scsBot{flex-wrap:nowrap;overflow-x:auto;padding:6px;gap:6px}
+body.mob .scsBot>*{flex:none}
+body.mob .scsBot button{min-height:42px;min-width:44px;font-size:14px}
+body.mob .scsBot input[type=text]{width:170px;min-height:42px;font-size:16px}
+body.mob .msg{position:fixed;left:8px;right:8px;bottom:calc(60px + env(safe-area-inset-bottom));z-index:40;opacity:0;pointer-events:none;transition:opacity .2s;box-shadow:0 4px 18px #000}
+body.mob .msg.show{opacity:1;pointer-events:auto}
+body.mob .low{display:none;position:fixed;left:0;right:0;bottom:calc(52px + env(safe-area-inset-bottom));max-height:72vh;overflow:auto;z-index:30;background:#0b0b0b;border-top:2px solid #555;grid-template-columns:1fr}
+body.mob:not([data-pane=desk]) .low{display:block}
+body.mob .side{display:block;border:0;padding:0}
+body.mob .pane{display:none;padding:10px 12px}
+body.mob[data-pane=pTT] #pTT,body.mob[data-pane=pRadio] #pRadio,body.mob[data-pane=pDk] #pDk,body.mob[data-pane=pLog] #pLog,body.mob[data-pane=pMore] #pMore{display:block}
+body.mob .radio,body.mob .radio.dk,body.mob .log{height:auto;max-height:60vh}
+body.mob .tt{max-height:58vh}
+body.mob .tabs{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:35;background:#111;border-top:1px solid #444;padding-bottom:env(safe-area-inset-bottom)}
+body.mob .tabs button{flex:1;min-height:52px;border:0;border-radius:0;background:#111;color:#bbb;font-size:13px;padding:2px}
+body.mob .tabs button.on{background:#222;color:#ffd21f;box-shadow:inset 0 3px 0 #ffd21f}
+</style>
+
+<script>
+let ROOM=null;
+const roomP=(window.claude&&typeof window.claude.use==='function')?window.claude.use('room').then(r=>(ROOM=r)).catch(()=>null):Promise.resolve(null);
+function START(MODE,H0,OPT){ H0=H0||6;
+const CL=!!(OPT&&OPT.cl);   // gość w grze z kolegą – bez własnej symulacji
+const MP={on:false,guest:(OPT&&OPT.guest)||[],hostPeer:(OPT&&OPT.host)||null};let NET=0;const LASTSAY={t:'',e:0},CLE={};
+const okSt=st=>CL||NET||!MP.on||!MP.guest.includes(st), FOREIGN='Ten posterunek prowadzi kolega.';
+function net(fn,a){if(!ROOM||!MP.hostPeer)return say('Brak połączenia z prowadzącym.',1);ROOM.emit('cmd',{fn,a}).then(()=>say('Wysłano polecenie do prowadzącego…')).catch(e=>say('Nie można wysłać polecenia ('+((e&&e.code)||'błąd')+').',1))}
+/* ================= UKŁAD TOROWY ================= */
+const LCS=MODE==='lcs', HAS={zb:MODE==='zb'||LCS,mn:MODE==='mn'||LCS,kl:MODE==='kl'||LCS};
+const MPP=1.1, YU=140, YL=215, Y3=290;
+const N={}, E={}, SW={}, SWN={}, SIG={}, SIGAT={}, NST={}, WKN={};
+let CUR='zb';
+const n=(id,x,y)=>{NST[id]=CUR;return N[id]={id,x,y,east:[],west:[]}};
+const e=(id,a,b,sec,len,o)=>{E[id]=Object.assign({id,a,b,sec,len:len||Math.hypot(N[b].x-N[a].x,N[b].y-N[a].y)*MPP},o||{});N[a].east.push(id);N[b].west.push(id)};
+const sw=(id,node,tip,plus,minus,lab,vm)=>{SW[id]=SWN[node]={id,node,tip,plus,minus,pos:'+',moving:0,target:null,locks:[],lab,vm:vm||60}};
+const sg=(id,node,dir,kind,o={})=>{SIG[id]=Object.assign({id,node,dir,kind,a:'S1'},o);(SIGAT[node]=SIGAT[node]||[]).push(SIG[id])};
+// rejestry danych stacji (wypełniają je funkcje budujące)
+const LINES={}, BOUND={}, BUF={}, STOPN={E:{},W:{}}, PLAT={}, TRACKS={}, LDIR=[], LPAIR={}, PAIR={}, FLANK={}, WK=[], TXT=[], PLATR=[], PLATP=[], TNUM=[], SECPOSO={}, SCREENS=[];
+const ST={zb:{name:'Zabierzów',short:'Zb'},mn:{name:'Kraków Mydlniki',short:'Mn'},bro:{name:'Kraków Bronowice',short:'Br',prz:1},kl:{name:'Kraków Lotnisko',short:'KL'},ol:{name:'Kraków Olszanica',short:'Ol',prz:1},zk:{name:'Kraków Zakliki',short:'Zk',prz:1},ml:{name:'Kraków Młynówka',short:'Mł',prz:1},rz:{name:'Zabierzów Rząska',short:'Rz',prz:1},wa:{name:'Kraków Mydlniki Wapiennik',short:'Wa',prz:1}};
+// LCS: szlak Zabierzów – Mydlniki to jeden szlak; środkowy odstęp SBL jest wspólny (widoczny na obu ekranach)
+const LALIAS=LCS?{mZL1:'EL1',mZL2:'EL2',kML2:'mLT2',kML1:'mLT1'}:{}, SALIAS=LCS?{mO2Z2:'O2E2',mO1Z2:'O1E2',kO2M2:'mO7L2',kO1M2:'mO9L2'}:{};
+const LK=k=>LALIAS[k]||k;
+function addLine(k,o){k=LK(k);const L=LINES[k];
+  if(L){o.secs.forEach(s=>{if(!L.secs.includes(s))L.secs.push(s)});L.cl=L.cl.concat(o.cl||[]);L.sts=[L.sts[0]||o.sts[0],L.sts[1]||o.sts[1]];L.ends=[L.ends[0],o.ends[1]];L.spawn={};
+    L.name=o.mname||(L.name.replace(/ – Kraków Mydlniki$/,'')+' – Kraków Mydlniki');return}
+  LINES[k]=Object.assign({spawn:{},cl:[]},o)}
+const wk=(id,node,edge,thru,flank)=>{SW[id]={id,wk:1,node,tip:edge,plus:edge,minus:edge,pos:'+',moving:0,target:null,locks:[]};WK.push({id,thru,flank});FLANK[id]=flank[0];WKN[node]=id};
+function buildZb(){ CUR='zb';
+ [['U_W',20],['U_544',180],['U_A',330],['U_W5K',368],['U_Tm1',405],['SW1',455],['U_X1',525],['SW4',595],['U_E',660],['U_ISpE',1010],['U_P2W',1100],['U_P2E',1600],['U_L',1700],['SW12',1820],['U_X2',1910],['SW16',2000],['U_Tm14',2095],['U_S',2200],['U_596',2360],['U_E2',2540]].forEach(([i,x])=>n(i,x,YU));
+ [['L_W',20],['L_543',180],['L_B',330],['L_W5K',368],['L_Tm2',405],['SW2',505],['SW3',545],['L_D',660],['L_ISpF',735],['L_F',860],['SW5',900],['L_H',1010],['L_P1W',1100],['L_P1E',1600],['L_M',1700],['SW13',1800],['SW14',1880],['SW15',1940],['L_Tm13',2095],['L_R',2200],['L_597',2360],['L_E1',2540]].forEach(([i,x])=>n(i,x,YL));
+ [['T_3a',790],['T_Tm6',915],['T_Wk1',940],['SW6',960],['T_G',1010],['T_P3W',1100],['T_P3E',1600],['T_N',1700],['SW11',1760]].forEach(([i,x])=>n(i,x,Y3));
+ n('T_3b',1880,Y3);n('U_RZW',2385,YU);n('U_RZE',2420,YU);n('L_RZW',2375,YL);n('L_RZE',2410,YL);n('U_W5M',2150,YU);n('L_W5M',2150,YL);
+ // tor 2 (górny)
+ e('u1','U_W','U_544','O2W2',1500);e('u2','U_544','U_A','O2W1',1300);e('u3','U_A','U_W5K','A2',30);e('u3b','U_W5K','U_Tm1','A2m',30);
+ e('u4','U_Tm1','SW1','Z1');e('u5','SW1','U_X1','Z1');e('u6','U_X1','SW4','Z4');e('u7','SW4','U_E','Z4');
+ e('u8','U_E','U_ISpE','2W');e('u9','U_ISpE','U_P2W','2W');e('u10','U_P2W','U_P2E','2');e('u11','U_P2E','U_L','2E');
+ e('u12','U_L','SW12','Z12');e('u13','SW12','U_X2','Z12');e('u14','U_X2','SW16','Z16');e('u15','SW16','U_Tm14','Z16');
+ e('u16','U_Tm14','U_W5M','S2m',100);e('u16b','U_W5M','U_S','S2',80);e('u17','U_S','U_596','O2E1',1200);e('u18r1','U_596','U_RZW','O2E2',80);e('u18r2','U_RZW','U_RZE','O2E2',160);e('u18','U_RZE','U_E2','O2E2',LCS?560:1260);
+ // tor 1 (dolny)
+ e('l1','L_W','L_543','O1W2',1500);e('l2','L_543','L_B','O1W1',1300);e('l3','L_B','L_W5K','B1',30);e('l3b','L_W5K','L_Tm2','B1m',30);
+ e('l4','L_Tm2','SW2','Z2');e('l5','SW2','SW3','Z2');e('l6','SW3','L_D','Z3');
+ e('l7','L_D','L_ISpF','1a',160);e('l8','L_ISpF','L_F','1a',320);e('l9','L_F','SW5','Z5');
+ e('l10','SW5','L_H','Z5',110);e('l11','L_H','L_P1W','1bW');e('l12','L_P1W','L_P1E','1b');e('l13','L_P1E','L_M','1bE');
+ e('l14','L_M','SW13','Z13');e('l15','SW13','SW14','Z13');e('l16','SW14','SW15','Z14');e('l17','SW15','L_Tm13','Z15');
+ e('l18','L_Tm13','L_W5M','R1m',100);e('l18b','L_W5M','L_R','R1',80);e('l19','L_R','L_597','O1E1',1300);e('l20r1','L_597','L_RZW','O1E2',40);e('l20r2','L_RZW','L_RZE','O1E2',160);e('l20','L_RZE','L_E1','O1E2',LCS?400:1300);
+ // tor 3, 3a, 3b
+ e('t1','T_3a','T_Tm6','3a',100);e('t2a','T_Tm6','T_Wk1','Z6');e('t2','T_Wk1','SW6','Z6');e('t3','SW6','T_G','Z6');e('t4','T_G','T_P3W','3W');
+ e('t5','T_P3W','T_P3E','3');e('t6','T_P3E','T_N','3E');e('t7','T_N','SW11','Z11');e('t8','SW11','T_3b','3b');
+ // połączenia rozjazdowe
+ e('d12','SW1','SW2','Z1-2');e('d34','SW3','SW4','Z3-4');e('d56','SW5','SW6','Z5-6');
+ e('d1214','SW12','SW14','Z12-14');e('d1113','SW11','SW13','Z11-13');e('d1516','SW15','SW16','Z15-16');
+ sw('1','SW1','u4','u5','d12',-1);sw('2','SW2','l5','l4','d12',1);sw('3','SW3','l5','l6','d34',1);sw('4','SW4','u7','u6','d34',-1);
+ sw('5','SW5','l9','l10','d56',-1);sw('6','SW6','t3','t2','d56',-1);sw('11','SW11','t7','t8','d1113',-1);sw('13','SW13','l15','l14','d1113',-1);
+ sw('12','SW12','u12','u13','d1214',-1);
+ sw('14','SW14','l16','l15','d1214',1);sw('15','SW15','l16','l17','d1516',1);sw('16','SW16','u15','u14','d1516',-1);
+ sg('A','U_A','E','main',{caps:'1/4'});sg('B','L_B','E','main',{caps:'1/4'});
+ sg('E','U_E','W','main',{caps:'1/4/m',m:1});sg('D','L_D','W','main',{caps:'1/4/m',m:1});
+ sg('F','L_F','E','main',{caps:'1/3/4/m',m:1});sg('H','L_H','W','main',{caps:'1/m',m:1});sg('G','T_G','W','main',{caps:'4/m',m:1});
+ sg('L','U_L','E','main',{caps:'1/4/m',m:1});sg('M','L_M','E','main',{caps:'1/4/m',m:1});sg('N','T_N','E','main',{caps:'4/m',m:1});
+ sg('S','U_S','W','main',{caps:'1/4'});sg('R','L_R','W','main',{caps:'1/4'});
+ sg('W5K2','U_W5K','W','w5');sg('W5K1','L_W5K','W','w5');sg('W5M2','U_W5M','E','w5');sg('W5M1','L_W5M','E','w5');
+ sg('Tm1','U_Tm1','E','tm');sg('Tm2','L_Tm2','E','tm');sg('Tm6','T_Tm6','E','tm');sg('Tm13','L_Tm13','W','tm');sg('Tm14','U_Tm14','W','tm');
+ sg('ISpE','U_ISpE','W','rep',{rep:'E'});sg('ISpF','L_ISpF','E','rep',{rep:'F'});
+ sg('544','U_544','W','sbl',{line:'WL2'});sg('544N','U_544','E','sbl',{line:'WL2'});
+ sg('543','L_543','E','sbl',{line:'WL1'});sg('543N','L_543','W','sbl',{line:'WL1'});
+ sg('596','U_596','W','sbl',{line:'EL2'});sg('596N','U_596','E','sbl',{line:'EL2'});
+ sg('597','L_597','E','sbl',{line:'EL1'});sg('597N','L_597','W','sbl',{line:'EL1'});
+ wk('Wk1','T_Wk1','t2',['t2','t2a'],['6','+']); // wykolejnica: + założona, − zdjęta
+ Object.assign(PAIR,{'5':'6','6':'5','11':'13','13':'11'}); // zwrotnice sprzęgnięte – zawsze w tym samym położeniu
+ addLine('WL2',{secs:['O2W1','O2W2'],dir:'W',name:'tor 2 Zabierzów – Krzeszowice',ends:['Krzeszowice','Zabierzów'],sts:[null,'zb'],spawn:{E:'u1'},cl:[[100,YU]]});
+ addLine('WL1',{secs:['O1W1','O1W2'],dir:'E',name:'tor 1 Krzeszowice – Zabierzów',ends:['Krzeszowice','Zabierzów'],sts:[null,'zb'],spawn:{E:'l1'},cl:[[100,YL]]});
+ addLine('EL2',{secs:['O2E1','O2E2'],dir:'W',name:'tor 2 Zabierzów – Kraków Mydlniki',ends:['Zabierzów','Kraków Mydlniki'],sts:['zb',null],spawn:{W:'u18'},cl:[[2460,YU]]});
+ addLine('EL1',{secs:['O1E1','O1E2'],dir:'E',name:'tor 1 Zabierzów – Kraków Mydlniki',ends:['Zabierzów','Kraków Mydlniki'],sts:['zb',null],spawn:{W:'l20'},cl:[[2460,YL]]});
+ Object.assign(LPAIR,{WL1:'WL2',WL2:'WL1',EL1:'EL2',EL2:'EL1'});
+ LDIR.push({k:'WL2',x:262,y:YU,lab:'2K',st:'zb'},{k:'WL1',x:262,y:YL,lab:'1K',st:'zb'},{k:'EL2',x:2285,y:YU,lab:'2M',st:'zb'},{k:'EL1',x:2285,y:YL,lab:'1M',st:'zb'});
+ Object.assign(BOUND,{U_W:1,L_W:1,U_E2:1,L_E1:1});Object.assign(BUF,{T_3a:'3a',T_3b:'3b'});
+ for(const [a,b] of [['U_P2W','U_P2E'],['L_P1W','L_P1E'],['T_P3W','T_P3E']]){STOPN.W[a]='zb';STOPN.E[b]='zb';PLAT[a]='zb';PLAT[b]='zb'}
+ for(const [g,secs,trk,cx,cy] of [['2',['2W','2','2E'],'2',1350,YU],['1b',['1bW','1b','1bE'],'1',1350,YL],['1a',['1a'],'1a',800,YL],['3',['3W','3','3E'],'3',1350,Y3],['3a',['3a'],'3a',850,Y3],['3b',['3b'],'3b',1830,Y3]])
+   TRACKS[g]={secs,st:'zb',trk,cl:[cx,cy]};
+ TNUM.push([1300,YU,'2'],[1300,YL,'1'],[790,YL,'1a'],[1300,Y3,'3'],[860,Y3,'3a'],[1830,Y3,'3b']);
+ Object.assign(SECPOSO,{'2':{x:1450,y:YU},'1b':{x:1450,y:YL},'3':{x:1450,y:Y3}});
+ PLATR.push([1100,104,500,16,'peron 2'],[1100,236,500,32,'peron 1'],[2380,YU-14,45,8,''],[2370,YL+6,45,8,'']);
+ for(const [a,b] of [['U_RZW','U_RZE'],['L_RZW','L_RZE']]){STOPN.W[a]='rz';STOPN.E[b]='rz';PLAT[a]='rz';PLAT[b]='rz'}
+ TXT.push([30,112,'Krzeszowice','start'],[2530,112,'Kraków Mydlniki','end'],[2400,YL+30,'p.o. Zabierzów Rząska','middle']);
+ SCREENS.push({st:'zb',name:'ZABIERZÓW',x:0,y:92,w:2560,h:266});
+}
+function buildMn(){ CUR='mn';
+ // Kraków Mydlniki – rysowana od x=3000 (osobny ekran). Id z przedrostkiem „m” (na pulpicie bez przedrostka).
+ const OX=3000,X=x=>OX+x,YP2=40,YP1=70,YU8=185,YY8=222,Y6=150,Y4=200,Y2=250,Y1=320,Y3=380,Y5=430,Y7=480,Y9=530,YKU=50,YKY=80,YPZ=110,Y11=410;
+ const nn=(row,y,list)=>list.forEach(([i,x])=>n('m'+i,X(x),y));
+ const ee=(id,a,b,sec,len)=>{const s='m'+sec;e('m'+id,'m'+a,'m'+b,SALIAS[s]||s,len)};
+ const ss=(id,node,tip,plus,minus,lab,vm)=>sw('m'+id,'m'+node,'m'+tip,'m'+plus,'m'+minus,lab,vm);
+ const gg=(id,node,dir,kind,o={})=>{if(o.line)o.line=LK('m'+o.line);if(o.rep)o.rep='m'+o.rep;sg('m'+id,'m'+node,dir,kind,o)};
+ // --- węzły ---
+ nn('U',Y2,[['UW',20],['U608',150],['UWAW',190],['UWAE',230],['UA',330],['UW5',355],['UTm1',380],['S1',430],['UTm3',460],['S6',680],['UTm7',715],['S9',750],['UTm10',820],['UE2',900],['UIE2',1150],['UP2W',1200],['UP2E',1700],['UIL2',1750],['UL2',1900],['S25',2110],['S27',2160],['S30',2310],['S33',2400],['UTm43',2600],['UW5E',2650],['UT',2700],['UBRW',2780],['UBRE',2900],['U662',2950],['U666',3120],['UE',3380]]);
+ nn('L',Y1,[['LW',20],['L609',150],['LWAW',190],['LWAE',230],['LB',330],['LW5',355],['LTm2',380],['S2',490],['S3',540],['S5',620],['LTm9',650],['LD1',900],['LID1',1150],['LP1W',1200],['LP1E',1700],['LIL1',1750],['LL1',1900],['S23',2100],['S28',2210],['S29',2260],['S31',2360],['LTm44',2600],['LW5E',2650],['LS',2700],['LBRW',2780],['LBRE',2900],['L663',2950],['L665',3120],['LE',3380]]);
+ nn('F',Y4,[['F4aB',680],['S10',800],['S11',860],['FE4',940],['FIE4',1150],['FP4W',1200],['FP4E',1700],['FIL4',1750],['FL4',1900],['S21',2010],['S24',2060],['S34',2450],['S35',2500],['FTm42',2600],['FW5E',2650],['FU',2700],['Fr1',2760]]);
+ n('mFr2',X(2800),YU8);n('mFE',X(3380),YU8);
+ nn('S',Y6,[['S6a',920],['SE6',960],['SIE6',1150],['SIL6',1750],['SL6',1900],['S20',1960],['S36',2550],['STm41',2600],['SW5E',2650],['SW',2700],['Sr1',2780]]);n('mSr2',X(2880),YP2);n('mSE',X(3380),YP2); ;
+ nn('T',Y3,[['T11aB',410],['TTm4',490],['S4',525],['TTm6',548],['TTm8',585],['TWk',612],['S7',665],['S8',720],['TD3',785],['TID3',1000],['TP3W',1200],['TP3E',1500],['TK3',1560],['S15',1620],['S19',1860],['TM3',1990],['S22',2040],['S26',2140],['S32',2420],['S37',2480],['TTm51',2600],['TW5E',2650],['TRX',2700],['Tf1',2720]]);
+ n('mS51',X(3060),235);n('mTZ',X(3140),YP1);n('mTZE',X(3380),YP1);
+ n('mTy1',X(3100),YY8);n('mTY',X(3140),YY8);n('mTBRW',X(2780),Y3);n('mTBRE',X(2900),Y3);n('mTf2',X(2980),Y3);n('mTYE',X(3380),YY8);
+ nn('A',Y11,[['T13j',555],['TTm5',580],['T13B',680]]);
+ nn('V',Y5,[['V5a',790],['VD5',850],['VID5',1000],['VK5',1600],['S16',1680],['S17',1740],['S18',1800],['VM5',1830],['V5bB',1960]]);
+ nn('G',Y7,[['GW',20],['G85',180],['GZkW',195],['GZkE',210],['GMlW',280],['GMlE',295],['GF',330],['GW5',355],['GJ',380],['GTm11',400],['S13',500],['GL',1000],['S14',1640],['GM7',1680],['GN7',2000]]);
+ nn('H',Y9,[['HW',20],['H84',180],['HZkW',195],['HZkE',210],['HMlW',280],['HMlE',295],['HG',330],['HW5',355],['HH',380],['HTm12',400],['S12',440],['HTm13',540],['HM9',580],['H9m',1400],['S38',2540],['HN9',2600],['HTm61',2630],['HW5E',2660],['HP',2700],['H52',2740],['HBRW',2800],['HBRE',2920],['H46',3000],['HE',3380]]);
+ // --- tory: linia 133 tor 2 (od Zabierzowa) i tor 2 stacji ---
+ if(HAS.zb) ee('u1','UW','U608','O2Z2',800); else {n('mURZW',X(70),Y2);n('mURZE',X(95),Y2);ee('u1','UW','URZW','O2Z2',800);ee('u1r','URZW','URZE','O2Z2',160);ee('u1b','URZE','U608','O2Z2',540)}
+ ee('u2','U608','UWAW','O2Z1',670);ee('u2w','UWAW','UWAE','O2Z1',160);ee('u2b','UWAE','UA','O2Z1',420);ee('u3','UA','UW5','A2',25);ee('u4','UW5','UTm1','A2m',25);
+ ee('u5','UTm1','S1','Z1');ee('u6a','S1','UTm3','Z1');ee('u6','UTm3','S6','Z6');ee('u7','S6','UTm7','Z6');ee('u8','UTm7','S9','Z9');ee('u9','S9','UTm10','Z9');ee('u9b','UTm10','UE2','Z9');
+ ee('u10','UE2','UIE2','2W');ee('u11','UIE2','UP2W','2W');ee('u12','UP2W','UP2E','2');ee('u13','UP2E','UIL2','2E');ee('u14','UIL2','UL2','2E');
+ ee('u15','UL2','S25','Z25');ee('u16','S25','S27','Z27');ee('u17','S27','S30','Z30');ee('u18','S30','S33','Z33');ee('u19','S33','UTm43','Z33');
+ ee('u20','UTm43','UW5E','T2m',40);ee('u21','UW5E','UT','T2',40);ee('u22','UT','UBRW','O2K1',250);ee('u23','UBRW','UBRE','O2K1',150);ee('u24','UBRE','U662','O2K1',900);ee('u24b','U662','U666','O2K1b',300);ee('u25','U666','UE','O2K2',1500);
+ // tor 1
+ if(HAS.zb) ee('l1','LW','L609','O1Z2',800); else {n('mLRZW',X(70),Y1);n('mLRZE',X(95),Y1);ee('l1','LW','LRZW','O1Z2',800);ee('l1r','LRZW','LRZE','O1Z2',160);ee('l1b','LRZE','L609','O1Z2',440)}
+ ee('l2','L609','LWAW','O1Z1',970);ee('l2w','LWAW','LWAE','O1Z1',160);ee('l2b','LWAE','LB','O1Z1',420);ee('l3','LB','LW5','B1',25);ee('l4','LW5','LTm2','B1m',25);
+ ee('l5','LTm2','S2','Z2');ee('l6','S2','S3','Z2');ee('l7','S3','S5','Z5');ee('l8','S5','LTm9','Z5');ee('l8b','LTm9','LD1','Z5');
+ ee('l9','LD1','LID1','1W');ee('l10','LID1','LP1W','1W');ee('l11','LP1W','LP1E','1');ee('l12','LP1E','LIL1','1E');ee('l13','LIL1','LL1','1E');
+ ee('l14','LL1','S23','Z23');ee('l15','S23','S28','Z28');ee('l16','S28','S29','Z29');ee('l17','S29','S31','Z31');ee('l18','S31','LTm44','Z31');
+ ee('l19','LTm44','LW5E','S1m',40);ee('l20','LW5E','LS','S1',40);ee('l21','LS','LBRW','O1K1',250);ee('l22','LBRW','LBRE','O1K1',150);ee('l23','LBRE','L663','O1K1',900);ee('l23b','L663','L665','O1K1b',300);ee('l24','L665','LE','O1K2',1500);
+ // tor 4 (+ ślepy 4a) i linia 118 do Krakowa Gł. (od toru 4)
+ ee('f1','F4aB','S10','4a',130);ee('f2','S10','S11','Z11');ee('f3','S11','FE4','Z11');
+ ee('f4','FE4','FIE4','4W');ee('f5','FIE4','FP4W','4W');ee('f6','FP4W','FP4E','4');ee('f7','FP4E','FIL4','4E');ee('f8','FIL4','FL4','4E');
+ ee('f9','FL4','S21','Z21');ee('f10','S21','S24','Z24');ee('f11','S24','S34','Z34');ee('f12','S34','S35','Z35');ee('f13','S35','FTm42','Z35');
+ ee('f14','FTm42','FW5E','U4m',40);ee('f15','FW5E','FU','U4',40);ee('f16','FU','Fr1','OKU',200);ee('f17','Fr1','Fr2','OKU',400);ee('f18','Fr2','FE','OKU',1900);
+ // tor 6 i linia 095 (od toru 6)
+ ee('s0','S11','S6a','Z11');ee('s1','S6a','SE6','Z11');ee('s2','SE6','SIE6','6');ee('s3','SIE6','SIL6','6');ee('s4','SIL6','SL6','6');
+ ee('s5','SL6','S20','Z20');ee('s6','S20','S36','Z36');ee('s7','S36','STm41','Z36');ee('s8','STm41','SW5E','W6m',40);ee('s9','SW5E','SW','W6',40);ee('s10a','SW','Sr1','OPd2',100);ee('s10b','Sr1','Sr2','OPd2',250);ee('s10','Sr2','SE','OPd2',2150);
+ // tor 3, 3b, 7b–7d, wiadukt do rozjazdu 51, tory 13, 11a, 11b
+ ee('t1','T11aB','TTm4','11a',100);ee('t2','TTm4','S4','11a',30);
+ ee('a1','S4','T13j','Z4');ee('a2','T13j','TTm5','13',20);ee('a3','TTm5','T13B','13',103);
+ ee('t3','S4','TTm6','Z4');ee('t4','TTm6','TTm8','11b',25);ee('t5','TTm8','TWk','11b',15);ee('t6','TWk','S7','11b',42);
+ ee('t7','S7','S8','Z7');ee('t8','S8','TD3','Z8');
+ ee('t9','TD3','TID3','3W');ee('t10','TID3','TP3W','3W');ee('t11','TP3W','TP3E','3');ee('t12','TP3E','TK3','3E');
+ ee('t13','TK3','S15','Z15');ee('t14','S15','S19','Z19');ee('t15','S19','TM3','3b',140);ee('t16','TM3','S22','Z22');ee('t17','S22','S26','Z26');
+ ee('t18','S26','S32','7b',270);ee('t19','S32','S37','7c',90);ee('t20','S37','TTm51','7d',390);ee('t21','TTm51','TW5E','7dm',40);ee('t22','TW5E','TRX','7dR',40);
+ ee('t23','TRX','Tf1','X',30);ee('t24a','Tf1','TBRW','X',60);ee('t24b','TBRW','TBRE','X',150);ee('t24c','TBRE','Tf2','X',80);ee('t24','Tf2','S51','X',300);ee('t25','S51','TZ','Z51');ee('t26','TZ','TZE','OPd1',2500);
+ ee('t27','S51','Ty1','Z51');ee('t28','Ty1','TY','Z51');ee('t29','TY','TYE','OKY',2150);
+ // tor 5a, 5b
+ ee('v0','S8','V5a','Z8');ee('v1','V5a','VD5','Z8');ee('v2','VD5','VID5','5a',200);ee('v3','VID5','VK5','5a',546);
+ ee('v4','VK5','S16','Z16');ee('v5','S16','S17','Z17');ee('v6','S17','S18','Z18');ee('v7','S18','VM5','5b',30);ee('v8','VM5','V5bB','5b',166);
+ // linia 118 od Lotniska: tor górny → 7a, tor dolny → 9
+ ee('g1','GW','G85','O7L2',HAS.kl?450:1500);ee('g2a','G85','GZkW','O7L1',150);ee('g2b','GZkW','GZkE','O7L1',160);ee('g2c','GZkE','GMlW','O7L1',510);ee('g2d','GMlW','GMlE','O7L1',160);ee('g2','GMlE','GF','O7L1',220);ee('g3','GF','GW5','F7',25);ee('g4','GW5','GJ','F7m',25);ee('g5','GJ','GTm11','J7',20);
+ ee('g6','GTm11','S13','Z13');ee('g7','S13','GL','L7');ee('g8','GL','S14','L7');ee('g9','S14','GM7','Z14');ee('g10','GM7','GN7','7a',383);ee('g11','GN7','S26','Z26');
+ ee('h1','HW','H84','O9L2',HAS.kl?450:1500);ee('h2a','H84','HZkW','O9L1',150);ee('h2b','HZkW','HZkE','O9L1',160);ee('h2c','HZkE','HMlW','O9L1',510);ee('h2d','HMlW','HMlE','O9L1',160);ee('h2','HMlE','HG','O9L1',220);ee('h3','HG','HW5','G9',25);ee('h4','HW5','HH','G9m',25);ee('h5','HH','HTm12','H9',20);
+ ee('h6','HTm12','S12','Z12');ee('h7','S12','HTm13','Z12');ee('h8','HTm13','HM9','Z12');ee('h9','HM9','H9m','9',500);ee('h10','H9m','S38','9',492);
+ ee('h11','S38','HN9','Z38');ee('h12','HN9','HTm61','N9',20);ee('h13','HTm61','HW5E','N9m',20);ee('h14','HW5E','HP','P9',40);
+ ee('h15','HP','H52','OKP0',100);ee('h16','H52','HBRW','OKP1',200);ee('h16b','HBRW','HBRE','OKP1',150);ee('h17','HBRE','H46','OKP1',700);ee('h18','H46','HE','OKP2',1500);
+ // połączenia rozjazdowe
+ ee('d12','S1','S2','Z1-2');ee('d56','S5','S6','Z5-6');ee('d910','S9','S10','Z9-10');ee('d37','S3','S7','Z3-7');
+ ee('d1213','S12','S13','Z12-13');ee('d1417','S14','S17','Z14-17');ee('d1516','S15','S16','Z15-16');ee('d1819','S18','S19','Z18-19');ee('d2223','S22','S23','Z22-23');
+ ee('d2021','S20','S21','Z20-21');ee('d2425','S24','S25','Z24-25');ee('d2728','S27','S28','Z27-28');ee('d2930','S29','S30','Z29-30');
+ ee('d3132','S31','S32','Z31-32');ee('d3334','S33','S34','Z33-34');ee('d3536','S35','S36','Z35-36');ee('d3738','S37','S38','Z37-38');
+ // --- zwrotnice: (nr, węzeł, ostrze, +, −, etykieta nad(−1)/pod(1), prędkość na −) ---
+ ss('1','S1','u5','u6a','d12',-1);ss('2','S2','l6','l5','d12',1);ss('3','S3','l6','l7','d37',1);ss('5','S5','l7','l8','d56',1);ss('6','S6','u7','u6','d56',-1);
+ ss('9','S9','u8','u9','d910',1);ss('10','S10','f2','f1','d910',-1);ss('11','S11','f2','f3','s0',1);ss('4','S4','t2','t3','a1',-1);
+ ss('7','S7','t7','t6','d37',1);ss('8','S8','t7','t8','v0',-1,40);ss('12','S12','h6','h7','d1213',1);ss('13','S13','g7','g6','d1213',-1);ss('14','S14','g8','g9','d1417',1);
+ ss('15','S15','t13','t14','d1516',-1);ss('16','S16','v5','v4','d1516',1);ss('17','S17','v6','v5','d1417',-1);ss('18','S18','v6','v7','d1819',1);ss('19','S19','t15','t14','d1819',-1);
+ ss('22','S22','t16','t17','d2223',1);ss('23','S23','l15','l14','d2223',-1);ss('26','S26','t18','g11','t17',-1);
+ ss('20','S20','s5','s6','d2021',-1,40);ss('21','S21','f10','f9','d2021',1,40);ss('24','S24','f10','f11','d2425',-1);ss('25','S25','u16','u15','d2425',1);
+ ss('27','S27','u16','u17','d2728',-1,100);ss('28','S28','l16','l15','d2728',1,100);ss('29','S29','l16','l17','d2930',1,100);ss('30','S30','u18','u17','d2930',-1,100);
+ ss('31','S31','l17','l18','d3132',-1);ss('32','S32','t19','t18','d3132',1);ss('33','S33','u18','u19','d3334',1);ss('34','S34','f12','f11','d3334',-1);
+ ss('35','S35','f12','f13','d3536',1,40);ss('36','S36','s7','s6','d3536',-1,40);ss('37','S37','t19','t20','d3738',-1,40);ss('38','S38','h11','h10','d3738',1,40);
+ ss('51','S51','t24','t25','t27',-1);SW.m51.lx=-16;
+ wk('mWk1','mTWk','mt5',['mt5','mt6'],['m7','-']);
+ // --- semafory, tarcze, SBL ---
+ gg('608N','U608','E','sbl',{line:'ZL2'});gg('612','U608','W','sbl',{line:'ZL2'});gg('609','L609','E','sbl',{line:'ZL1'});gg('613N','L609','W','sbl',{line:'ZL1'});
+ gg('A','UA','E','main',{caps:'1/2/4'});gg('B','LB','E','main',{caps:'1/2/4'});
+ gg('W5Z2','UW5','W','w5');gg('W5Z1','LW5','W','w5');gg('W5L7','GW5','W','w5');gg('W5L9','HW5','W','w5');
+ gg('W5E6','SW5E','E','w5');gg('W5E4','FW5E','E','w5');gg('W5E2','UW5E','E','w5');gg('W5E1','LW5E','E','w5');gg('W5E7','TW5E','E','w5');gg('W5E9','HW5E','E','w5');
+ gg('Tm1','UTm1','E','tm');gg('Tm2','LTm2','E','tm');gg('Tm3','UTm3','W','tm');gg('Tm7','UTm7','W','tm');gg('Tm9','LTm9','E','tm');gg('Tm10','UTm10','E','tm');gg('Tm4','TTm4','E','tm');gg('Tm5','TTm5','W','tm');gg('Tm6','TTm6','W','tm');gg('Tm8','TTm8','E','tm');
+ gg('Tm11','GTm11','E','tm');gg('Tm12','HTm12','E','tm');gg('Tm13','HTm13','W','tm');
+ gg('Tm41','STm41','W','tm');gg('Tm42','FTm42','W','tm');gg('Tm43','UTm43','W','tm');gg('Tm44','LTm44','W','tm');gg('Tm51','TTm51','W','tm');gg('Tm61','HTm61','W','tm');
+ gg('E2','UE2','W','main',{caps:'1/4/m',m:1});gg('D1','LD1','W','main',{caps:'1/4/m',m:1});gg('E4','FE4','W','main',{caps:'4/m',m:1});gg('E6','SE6','W','main',{caps:'4/m',m:1});
+ gg('D3','TD3','W','main',{caps:'4/m',m:1});gg('D5','VD5','W','main',{caps:'2/m',m:1});
+ gg('ISpE2','UIE2','W','rep',{rep:'E2'});gg('ISpD1','LID1','W','rep',{rep:'D1'});gg('ISpE4','FIE4','W','rep',{rep:'E4'});gg('ISpE6','SIE6','W','rep',{rep:'E6'});gg('ISpD3','TID3','W','rep',{rep:'D3'});gg('ISpD5','VID5','W','rep',{rep:'D5'});
+ gg('ISpL2','UIL2','E','rep',{rep:'L2'});gg('ISpL1','LIL1','E','rep',{rep:'L1'});gg('ISpL4','FIL4','E','rep',{rep:'L4'});gg('ISpL6','SIL6','E','rep',{rep:'L6'});
+ gg('L6','SL6','E','main',{caps:'1/2/m',m:1});gg('L4','FL4','E','main',{caps:'1/2/4/m',m:1});gg('L2','UL2','E','main',{caps:'1/2/3/4/m',m:1});gg('L1','LL1','E','main',{caps:'1/2/3/4/m',m:1});
+ gg('K3','TK3','E','main',{caps:'1/2/m',m:1});gg('K5','VK5','E','main',{caps:'2/4/m',m:1});gg('M5','VM5','W','main',{caps:'2/4/m',m:1});
+ gg('M3','TM3','W','main',{caps:'1/2/4/m',m:1});gg('N3','TM3','E','main',{caps:'1/2/4/m',m:1});
+ gg('R','TRX','W','main',{caps:'1/3/4/m',m:1});gg('X','TRX','E','main',{caps:'1/4'});
+ gg('M7','GM7','W','main',{caps:'1/2/4/m',m:1});gg('N7','GN7','E','main',{caps:'2/3/m',m:1});gg('M9','HM9','W','main',{caps:'1/2/m',m:1});gg('N9','HN9','E','main',{caps:'1/m',m:1});
+ gg('W','SW','W','main',{caps:'1/2'});gg('U','FU','W','main',{caps:'1/4'});gg('T','UT','W','main',{caps:'1/3/4'});gg('S','LS','W','main',{caps:'1/3/4'});
+ gg('P','HP','W','main',{caps:'1/2'});gg('Z','TZ','W','main',{caps:'1/3'});gg('Y','TY','W','main',{caps:'4'});
+ gg('J','GJ','W','main',{caps:'1'});gg('H','HH','W','main',{caps:'1'});gg('F','GF','E','main',{caps:'1/4'});gg('G','HG','E','main',{caps:'1/4'});
+ gg('85N','G85','E','sbl',{line:'LT2'});gg('85','G85','W','sbl',{line:'LT2'});gg('84','H84','E','sbl',{line:'LT1'});gg('84N','H84','W','sbl',{line:'LT1'});
+ gg('662N','U662','E','sbl',{line:'KG2'});gg('666','U666','W','sbl',{line:'KG2'});gg('663','L663','E','sbl',{line:'KG1'});gg('665N','L665','W','sbl',{line:'KG1'});
+ gg('52','H52','E','sbl',{line:'KGP'});gg('46N','H46','W','sbl',{line:'KGP'});
+ // granice bez znanych SBL – ukryty „koniec szlaku” jako cel wyjazdu
+ gg('xKGU','FE','E','sbl',{line:'KGU',hid:1});gg('xKGY','TYE','E','sbl',{line:'KGY',hid:1});gg('xPd1','TZE','E','sbl',{line:'Pd1',hid:1});gg('xPd2','SE','E','sbl',{line:'Pd2',hid:1});
+ // --- szlaki ---
+ const MN='Kraków Mydlniki';
+ addLine('mZL2',{secs:[SALIAS.mO2Z2||'mO2Z2','mO2Z1'],dir:'W',name:'tor 2 Kraków Mydlniki – Zabierzów',ends:['Zabierzów',MN],sts:[null,'mn'],spawn:{E:'mu1'},cl:[[X(100),Y2]]});
+ addLine('mZL1',{secs:[SALIAS.mO1Z2||'mO1Z2','mO1Z1'],dir:'E',name:'tor 1 Zabierzów – Kraków Mydlniki',ends:['Zabierzów',MN],sts:[null,'mn'],spawn:{E:'ml1'},cl:[[X(100),Y1]]});
+ addLine('mLT2',{secs:['mO7L2','mO7L1'],dir:'W',name:'Kraków Mydlniki – Kraków Lotnisko, tor 1',ends:['Kraków Lotnisko',MN],sts:[null,'mn'],spawn:{E:'mg1'},cl:[[X(100),Y7]]});
+ addLine('mLT1',{secs:['mO9L2','mO9L1'],dir:'E',name:'Kraków Lotnisko – Kraków Mydlniki, tor 2',ends:['Kraków Lotnisko',MN],sts:[null,'mn'],spawn:{E:'mh1'},cl:[[X(100),Y9]]});
+ addLine('mKG2',{secs:['mO2K1','mO2K1b','mO2K2'],dir:'W',name:'tor 2 Kraków Główny – Kraków Mydlniki (133)',ends:[MN,'Kraków Główny'],sts:['mn',null],spawn:{W:'mu25'},cl:[[X(3200),Y2]]});
+ addLine('mKG1',{secs:['mO1K1','mO1K1b','mO1K2'],dir:'E',name:'tor 1 Kraków Mydlniki – Kraków Główny (133)',ends:[MN,'Kraków Główny'],sts:['mn',null],spawn:{W:'ml24'},cl:[[X(3200),Y1]]});
+ addLine('mKGU',{secs:['mOKU'],dir:'E',name:'Kraków Mydlniki – Kraków Główny (118, od toru 4)',ends:[MN,'Kraków Główny'],sts:['mn',null],spawn:{W:'mf18'},cl:[[X(3200),YU8]]});
+ addLine('mKGY',{secs:['mOKY'],dir:'W',name:'Kraków Główny – Kraków Mydlniki (118, przez rozjazd 51)',ends:[MN,'Kraków Główny'],sts:['mn',null],spawn:{W:'mt29'},cl:[[X(3200),YY8]]});
+ addLine('mKGP',{secs:['mOKP0','mOKP1','mOKP2'],dir:'E',name:'Kraków Mydlniki – Kraków Główny (118, tor od toru 9)',ends:[MN,'Kraków Główny'],sts:['mn',null],spawn:{W:'mh18'},cl:[[X(3200),Y9]]});
+ addLine('mPd1',{secs:['mOPd1'],dir:'E',name:'Kraków Mydlniki – Podłęże (095, przez rozjazd 51)',ends:[MN,'Podłęże'],sts:['mn',null],spawn:{W:'mt26'},cl:[[X(3200),YP1]]});
+ addLine('mPd2',{secs:['mOPd2'],dir:'W',name:'Podłęże – Kraków Mydlniki (095, od toru 6)',ends:[MN,'Podłęże'],sts:['mn',null],spawn:{W:'ms10'},cl:[[X(3200),YP2]]});
+ Object.assign(LPAIR,{mZL1:'mZL2',mZL2:'mZL1',mLT1:'mLT2',mLT2:'mLT1',mKG1:'mKG2',mKG2:'mKG1',mPd1:'mPd2',mPd2:'mPd1'});
+ for(const [k,x,y,lab,lp] of [['mZL2',285,Y2,'2Z'],['mZL1',285,Y1,'1Z'],['mLT2',110,Y7,'1L'],['mLT1',110,Y9,'2L'],['mKG2',3300,Y2,'2KG','l'],['mKG1',3300,Y1,'1KG','l'],
+   ['mKGU',3300,YU8,'KGU','l'],['mKGY',3300,YY8,'KGY','l'],['mPd1',3300,YP1,'Pd1','l'],['mPd2',3300,YP2,'Pd2','l'],['mKGP',3300,Y9,'KGP','l']]) LDIR.push({k:LK(k),x:X(x),y,lab,lp,st:'mn'});
+ ['mUW','mLW','mGW','mHW','mUE','mLE','mFE','mSE','mTZE','mTYE','mHE'].forEach(b=>BOUND[b]=1);
+ Object.assign(BUF,{mF4aB:'4a',mT11aB:'11a',mT13B:'13',mV5bB:'5b'});
+ PLATR.push([X(193),Y7-14,19,8,''],[X(193),Y9+6,19,8,''],[X(278),Y7-14,19,8,''],[X(278),Y9+6,19,8,''],[X(188),Y2-14,45,8,''],[X(188),Y1+6,45,8,''],...(HAS.zb?[]:[[X(68),Y2-14,30,8,''],[X(68),Y1+6,30,8,'']]));
+ for(const [a,b,st] of [['GZkW','GZkE','zk'],['HZkW','HZkE','zk'],['GMlW','GMlE','ml'],['HMlW','HMlE','ml'],['UWAW','UWAE','wa'],['LWAW','LWAE','wa'],...(HAS.zb?[]:[['URZW','URZE','rz'],['LRZW','LRZE','rz']]),['UP2W','UP2E','mn'],['LP1W','LP1E','mn'],['TP3W','TP3E','mn'],['FP4W','FP4E','mn'],['UBRW','UBRE','bro'],['LBRW','LBRE','bro'],['TBRW','TBRE','bro'],['HBRW','HBRE','bro']]){
+   STOPN.W['m'+a]=st;STOPN.E['m'+b]=st;PLAT['m'+a]=st;PLAT['m'+b]=st}
+ for(const [g,secs,cx,cy] of [['2',['2W','2','2E'],1350,Y2],['1',['1W','1','1E'],1350,Y1],['4',['4W','4','4E'],1350,Y4],['6',['6'],1350,Y6],['3',['3W','3','3E'],1100,Y3],
+   ['5a',['5a'],900,Y5],['5b',['5b'],1900,Y5],['3b',['3b'],1925,Y3],['7a',['7a'],1840,Y7],['7b',['7b'],2280,Y3],['7c',['7c'],2450,Y3],['7d',['7d','7dm','7dR'],2540,Y3],['9',['9'],1200,Y9],
+   ['4a',['4a'],740,Y4],['11a',['11a'],450,Y3],['13',['13'],640,Y11],['11b',['11b'],640,Y3]]) TRACKS['m'+g]={secs:secs.map(s=>'m'+s),st:'mn',trk:g,cl:[X(cx),cy]};
+ TNUM.push(...[[1300,Y6,'6'],[1300,Y4,'4'],[1300,Y2,'2'],[1300,Y1,'1'],[1100,Y3,'3'],[920,Y5,'5a'],[1935,Y5,'5b'],[1880,Y3,'3b'],[1720,Y7,'7a'],[2200,Y3,'7b'],[2495,Y3,'7d'],[1200,Y9,'9'],[720,Y4,'4a'],[640,Y11,'13'],[450,Y3,'11a']].map(([x,y,t])=>[X(x),y,t]));
+ Object.assign(SECPOSO,{mO2K2:{x:X(3200),y:Y2},mO1K2:{x:X(3200),y:Y1},mOKY:{x:X(3180),y:YY8},mOPd1:{x:X(3170),y:YP1},m5b:{x:X(1880),y:Y5},m3b:{x:X(1935),y:Y3},m7d:{x:X(2560),y:Y3}});
+ PLATR.push([X(1200),Y4+11,500,28,'peron 2'],[X(1200),Y1+13,500,34,'peron 1'],[X(2780),Y2-14,120,8,''],[X(2780),Y1+6,120,8,''],[X(2800),Y9+6,120,8,'']);
+ PLATR.push([X(2780),Y3-14,120,8,'']);
+ TXT.push([X(30),Y2-44,'Zabierzów','start'],[X(210),Y1+36,'p.o. Kraków Mydlniki Wapiennik','middle'],...(HAS.zb?[]:[[X(85),Y1+36,'p.o. Zabierzów Rząska','middle']]),[X(30),Y7-24,'Kraków Lotnisko','start'],[X(200),Y7-22,'p.o. Zakliki','middle'],[X(290),Y9+28,'p.o. Młynówka','middle'],[X(3380),Y1+36,'Kraków Gł. – linia 133 (tor 2, tor 1)','end'],[X(3380),YU8-18,'Kraków Gł. – linia 118 (od toru 4 / od rozj. 51)','end'],
+   [X(3380),YP1+26,'Podłęże – linia 095 (od toru 6 / od rozj. 51)','end'],[X(3380),Y9+32,'Kraków Gł. – linia 118 (od toru 9)','end'],[X(2860),Y9+32,'p.o. Kraków Bronowice','middle'],[X(2840),(Y2+Y1)/2+4,'p.o. Kraków Bronowice','middle']);
+ SCREENS.push({st:'mn',name:'KRAKÓW MYDLNIKI',x:OX,y:20,w:3430,h:560});
+}
+
+function buildKl(){ CUR='kl';
+ // Kraków Lotnisko (Balice) – schemat A. Karwata (stan IX 2015) odbity w poziomie: lotnisko po lewej (zachód), Mydlniki po prawej (wschód).
+ const OX=7000,X=x=>OX+x,Y6=150,Y4=200,Y2=270,Y1=340;
+ const nn=(y,list)=>list.forEach(([i,x])=>n('k'+i,X(x),y));
+ const ee=(id,a,b,sec,len)=>{const s='k'+sec;e('k'+id,'k'+a,'k'+b,SALIAS[s]||s,len)};
+ const ss=(id,node,tip,plus,minus,lab,vm)=>sw('k'+id,'k'+node,'k'+tip,'k'+plus,'k'+minus,lab,vm);
+ const gg=(id,node,dir,kind,o={})=>{if(o.line)o.line=LK('k'+o.line);sg('k'+id,'k'+node,dir,kind,o)};
+ nn(Y2,[['T2B',60],['T2W',80],['Zn',270],['S13',520],['S12',700],['S11',860],['UG2',960],['UTm12',1000],['S8',1040],['UTm11',1080],['UC2',1500],['S3',1590],['S2',1680],['UTm2',1740],['UA',1800],['UOlW',1850],['UOlE',1950],['U94',2100],['UE',2260]]);
+ nn(Y1,[['T1B',60],['T1W',80],['Yn',270],['S14',450],['LTm13',870],['S10',900],['LG1',960],['LC1',1500],['S1',1740],['LTm1',1780],['LB',1800],['LOlW',1850],['LOlE',1950],['L93',2100],['LE',2260]]);
+ nn(Y4,[['K21B',300],['KX',560],['K21a',650],['K23B',1000],['S7',1100],['KG4',1130],['S6',1170],['S5',1450],['KC4',1480],['S4',1520],['KWk',1560],['KPB',1900]]);
+ nn(Y6,[['K6a',1210],['K6b',1410]]);
+ // tor 2 i tory 2a–2d
+ ee('d0','T2B','T2W','2d',10);ee('d1','T2W','Zn','2d',131);ee('c1','Zn','S13','2c',150);ee('b1','S13','S12','2b',156);ee('a1','S12','S11','2a',77);
+ ee('u1','S11','UG2','Z11');ee('u2','UG2','UTm12','Z8');ee('u3','UTm12','S8','Z8');ee('u4','S8','UTm11','Z8');ee('u5','UTm11','UC2','2',299);
+ ee('u6','UC2','S3','Z3');ee('u7','S3','S2','Z2');ee('u8','S2','UTm2','Z2');ee('u9','UTm2','UA','Z2');
+ ee('u10','UA','UOlW','O2M1',150);ee('u11','UOlW','UOlE','O2M1',160);ee('u12','UOlE','U94','O2M1',650);ee('u13','U94','UE','O2M2',HAS.mn?450:1500);
+ // tor 1 i tory 1a–1c
+ ee('e0','T1B','T1W','1c',10);ee('e1','T1W','Yn','1c',131);ee('e2','Yn','S14','1b',150);ee('e3','S14','LTm13','1a',260);ee('e4','LTm13','S10','1a',37);
+ ee('e5','S10','LG1','Z10');ee('e6','LG1','LC1','1',550);ee('e7','LC1','S1','Z1');ee('e8','S1','LTm1','Z1');ee('e9','LTm1','LB','Z1');
+ ee('e10','LB','LOlW','O1M1',150);ee('e11','LOlW','LOlE','O1M1',160);ee('e12','LOlE','L93','O1M1',650);ee('e13','L93','LE','O1M2',HAS.mn?450:1500);
+ // tor 21 (do bocznicy WBK), tor 4 z 6, tor 23, bocznica PKN Orlen
+ ee('t1','K21B','KX','21',400);ee('t2','KX','K21a','21',150);ee('t3','K21a','S12','Z12');
+ ee('s1','K23B','S7','23',80);ee('s2','S7','KG4','Z7');ee('s3','KG4','S6','Z6');ee('s4','S6','S5','4',145);
+ ee('s5','S6','K6a','6');ee('s6','K6a','K6b','6',149);ee('s7','K6b','S5','6');ee('s8','S5','KC4','Z5');ee('s9','KC4','S4','Z4');
+ ee('s10','S4','KWk','Z4');ee('s11','KWk','KPB','PKN',300);
+ // połączenia
+ ee('x12','S2','S1','Z1-2');ee('x34','S4','S3','Z3-4');ee('x78','S8','S7','Z7-8');ee('x1011','S11','S10','Z10-11');ee('x1314','S14','S13','Z13-14');
+ ss('1','S1','e8','e7','x12',1);ss('2','S2','u7','u8','x12',-1);ss('3','S3','u7','u6','x34',1);ss('4','S4','s9','s10','x34',-1);
+ ss('5','S5','s8','s4','s7',1);ss('6','S6','s3','s4','s5',1);ss('7','S7','s2','s1','x78',-1);ss('8','S8','u3','u4','x78',1);
+ ss('10','S10','e5','e4','x1011',1);ss('11','S11','a1','u1','x1011',-1);ss('12','S12','a1','t3','b1',1);ss('13','S13','b1','c1','x1314',-1);ss('14','S14','e2','e3','x1314',1);
+ wk('kWk1','kKWk','ks10',['ks10','ks11'],['k4','-']);
+ // sygnały
+ gg('Z2','T2B','W','main',{zap:1,caps:'tarcza zaporowa'});gg('Z1','T1B','W','main',{zap:1,caps:'tarcza zaporowa'});
+ gg('Z','Zn','E','main',{caps:'2/4/m',m:1});gg('Y','Yn','E','main',{caps:'1/2/m',m:1});
+ gg('G2','UG2','W','main',{caps:'2/4/m',m:1});gg('G1','LG1','W','main',{caps:'1/2/m',m:1});gg('G4','KG4','W','tm');
+ gg('C2','UC2','E','main',{caps:'1/2/m',m:1});gg('C1','LC1','E','main',{caps:'1/m',m:1});gg('C4','KC4','E','main',{caps:'2/m',m:1});
+ gg('A','UA','W','main',{caps:'1/2'});gg('B','LB','W','main',{caps:'1/2'});gg('X','KX','E','main',{caps:'1/2/m',m:1});
+ gg('Tm1','LTm1','W','tm');gg('Tm2','UTm2','W','tm');gg('Tm11','UTm11','W','tm');gg('Tm12','UTm12','E','tm');gg('Tm13','LTm13','E','tm');
+ gg('94','U94','W','sbl',{line:'ML2'});gg('94N','U94','E','sbl',{line:'ML2'});gg('93','L93','W','sbl',{line:'ML1'});gg('93N','L93','E','sbl',{line:'ML1'});
+ // szlak do Mydlnik
+ const KL='Kraków Lotnisko';
+ addLine('kML2',{secs:[SALIAS.kO2M2||'kO2M2','kO2M1'],dir:'W',name:'Kraków Mydlniki – Kraków Lotnisko, tor 1',mname:'Kraków Mydlniki – Kraków Lotnisko, tor 1',ends:[KL,'Kraków Mydlniki'],sts:['kl',null],spawn:{W:'ku13'},cl:[[X(2180),Y2]]});
+ addLine('kML1',{secs:[SALIAS.kO1M2||'kO1M2','kO1M1'],dir:'E',name:'Kraków Lotnisko – Kraków Mydlniki, tor 2',mname:'Kraków Lotnisko – Kraków Mydlniki, tor 2',ends:[KL,'Kraków Mydlniki'],sts:['kl',null],spawn:{W:'ke13'},cl:[[X(2180),Y1]]});
+ Object.assign(LPAIR,{kML1:'kML2',kML2:'kML1'});
+ LDIR.push({k:LK('kML2'),x:X(2180),y:Y2,lab:'1Mn',st:'kl'},{k:LK('kML1'),x:X(2180),y:Y1,lab:'2Mn',st:'kl'});
+ Object.assign(BOUND,{kUE:1,kLE:1});Object.assign(BUF,{kT2B:'2d',kT1B:'1c',kK21B:'21',kK23B:'23',kKPB:'PKN'});
+ STOPN.W.kT2W='kl';STOPN.W.kT1W='kl';for(const r of ['U','L']){STOPN.W['k'+r+'OlW']='ol';STOPN.E['k'+r+'OlE']='ol';PLAT['k'+r+'OlW']='ol';PLAT['k'+r+'OlE']='ol'}
+ for(const [g,secs,cx,cy] of [['2',['2'],1300,Y2],['1',['1'],1300,Y1],['4',['4'],1310,Y4],['6',['6'],1310,Y6],['2a',['2a'],780,Y2],['2b',['2b'],610,Y2],['2c',['2c'],400,Y2],['2d',['2d'],170,Y2],
+   ['1a',['1a'],680,Y1],['1b',['1b'],360,Y1],['1c',['1c'],170,Y1],['21',['21'],430,Y4],['23',['23'],1040,Y4],['PKN',['PKN'],1740,Y4]]) TRACKS['k'+g]={secs:secs.map(s=>'k'+s),st:'kl',trk:g,cl:[X(cx),cy]};
+ TNUM.push(...[[1200,Y2,'2'],[1200,Y1,'1'],[1250,Y4,'4'],[1250,Y6,'6'],[780,Y2,'2a'],[600,Y2,'2b'],[330,Y2,'2c'],[120,Y2,'2d'],[620,Y1,'1a'],[330,Y1,'1b'],[120,Y1,'1c'],[380,Y4,'21'],[1040,Y4,'23']].map(([x,y,t])=>[X(x),y,t]));
+ PLATR.push([X(85),Y2+12,170,Y1-Y2-24,'peron'],[X(1850),Y2-14,100,8,''],[X(1850),Y1+6,100,8,'']);
+ TXT.push([X(170),Y1+36,'p.o. Kraków Lotnisko (Airport)','middle'],[X(1900),Y1+36,'p.o. Kraków Olszanica','middle'],[X(2250),Y2-30,'Kraków Mydlniki','end'],
+   [X(300),Y4-16,'bocznica WBK 307','start'],[X(1900),Y4-16,'bocznica PKN Orlen','end']);
+ SECPOSO.k2={x:X(1350),y:Y2};SECPOSO.k1={x:X(1350),y:Y1};
+ SCREENS.push({st:'kl',name:'KRAKÓW LOTNISKO',x:OX,y:100,w:2300,h:300});
+}
+
+if(HAS.zb) buildZb();
+if(HAS.mn) buildMn();
+if(HAS.kl) buildKl();
+CUR=null;
+if(LCS){e('lnkL2','kUE','mGW','mO7L2',1,{hid:1});e('lnkL1','kLE','mHW','mO9L2',1,{hid:1});['kUE','kLE','mGW','mHW'].forEach(b=>delete BOUND[b])}
+if(LCS){e('lnk2','U_E2','mUW','O2E2',1,{hid:1});e('lnk1','L_E1','mLW','O1E2',1,{hid:1});delete BOUND.U_E2;delete BOUND.L_E1;delete BOUND.mUW;delete BOUND.mLW}
+const SECTRK={}; for(const g in TRACKS) for(const s of TRACKS[g].secs) SECTRK[s]=TRACKS[g].trk;
+const MAIN=LCS?'mn':MODE;
+const dn=id=>{id=String(id);return /^[mk][A-Z0-9]/.test(id)?id.slice(1):id};
+const stOfId=id=>SIG[id]?NST[SIG[id].node]:SW[id]?NST[SW[id].node]:TRACKS[id]?TRACKS[id].st:N[id]?NST[id]:(/^m[A-Z0-9]/.test(String(id))?'mn':/^k[A-Z0-9]/.test(String(id))?'kl':'zb');
+const nm=id=>(LCS?ST[stOfId(id)].short+' ':'')+dn(id);
+
+
+/* ================= STAN ================= */
+const MOB=matchMedia('(max-width:1000px), (pointer:coarse)').matches; if(MOB)document.body.classList.add('mob'); document.body.dataset.pane='desk';
+let SCR=SCREENS.find(x=>x.st===MAIN)||SCREENS[0];
+let T=5*3600, speed=1, run=false, cmd='PP', sel=null, zoom=Math.max(.6,Math.min(1,(innerWidth-4)/SCR.w)), showAsp=false;
+const occ={}, occE={}, lockS={}, routes=[], trains=[], routeFrom={};
+let rid=1, tid=1, mid=1;
+const SZ={}, CLOSED={}, cnt={sz:0,spad:0,closed:0,rozp:0,acc:0};
+const lineOfSec=sec=>Object.keys(LINES).find(k=>LINES[k].secs.includes(sec));
+const isLine=sec=>!!lineOfSec(sec);
+const lineBlocked=k=>!!(LINES[k].closed||LINES[k].halt>T);
+const grpOf=sec=>Object.keys(TRACKS).find(k=>TRACKS[k].secs.includes(sec));
+const isClosed=sec=>{const g=grpOf(sec);return !!(g&&CLOSED[g])};
+const exitNode=(ed,dir)=>dir==='E'?E[ed].b:E[ed].a;
+const cands=(node,dir)=>dir==='E'?N[node].east:N[node].west;
+function nextEdge(node,arr,dir){
+  const c=cands(node,dir), s=SWN[node];
+  if(!s) return c[0]||null;
+  if(s.moving) return null;
+  if(arr===s.tip){const ed=s.pos==='+'?s.plus:s.minus;return c.includes(ed)?ed:null}
+  const want=s.pos==='+'?s.plus:s.minus;
+  if(arr!==want) return null;
+  return c.includes(s.tip)?s.tip:null;
+}
+function nextEdgeSz(node,arr,dir){ // jazda na Sz: zwrotnica przejeżdżana od strony iglic bocznych zostaje rozpruta
+  const s=SWN[node]; if(s&&!s.moving&&arr!==s.tip){const c=cands(node,dir);return c.includes(s.tip)?s.tip:null}
+  return nextEdge(node,arr,dir);
+}
+// SBL: odcinki chronione przez semafor
+for(const s of Object.values(SIG)) if(s.kind==='sbl'){
+  let node=s.node,arr=null;s.ahead=[];s.next=null;
+  for(let k=0;k<6;k++){const ed=nextEdge(node,arr,s.dir);if(!ed)break;s.ahead.push(E[ed].sec);node=exitNode(ed,s.dir);arr=ed;
+    const t=(SIGAT[node]||[]).find(x=>x.dir===s.dir&&(x.kind==='main'||x.kind==='sbl'));if(t){s.next=t.id;break}}
+}
+
+/* ================= SYGNAŁY ================= */
+const CAT=a=>/^S[2-5]$/.test(a)?'max':/^S[6-9]$/.test(a)?'100':/^S1[0-3]a$/.test(a)?'60':/^S1[0-3]$/.test(a)?'40':'stop';
+const BYN={max:{stop:'S5','40':'S4','60':'S4','100':'S3',max:'S2'},'100':{stop:'S9','40':'S8','60':'S8','100':'S7',max:'S6'},'60':{stop:'S13a','40':'S12a','60':'S12a','100':'S11a',max:'S10a'},'40':{stop:'S13','40':'S12','60':'S12','100':'S11',max:'S10'}};
+function asp(s,d=0){
+  if(d>8) return 'S1';
+  if(s.kind==='sbl'){
+    if(LINES[s.line].dir!==s.dir) return 'OFF';
+    if(lineBlocked(s.line)) return 'S1';
+    if(s.ahead.some(x=>occ[x])) return 'S1';
+    return BYN.max[s.next?CAT(asp(SIG[s.next],d+1)):'max'];
+  }
+  if(s.kind==='w5') return 'W5';
+  if(s.zap) return 'S1';
+  if(s.kind==='rep'){const c=CAT(asp(SIG[s.rep],d+1));return {stop:'Sp1',max:'Sp2','100':'Sp3','60':'Sp4','40':'Sp4'}[c]}
+  const r=routeFrom[s.id], ok=r&&r.ready&&!r.dropped&&!r.cancel;
+  if(s.kind==='tm') return ok?'Ms2':'Ms1';
+  if(!ok) return SZ[s.id]?'Sz':'S1';
+  if(r.type==='M') return 'Ms2';
+  return BYN[r.vc||'max'][CAT(asp(SIG[r.dest],d+1))];
+}
+const MEAN={S1:'Stój',S2:'Jazda z największą dozwoloną prędkością',S3:'Następny semafor wskazuje sygnał zezwalający na jazdę z prędkością nieprzekraczającą 100 km/h',
+ S4:'Następny semafor wskazuje sygnał zezwalający na jazdę z prędkością nieprzekraczającą 40 lub 60 km/h',S5:'Następny semafor wskazuje sygnał „Stój”',
+ S6:'Jazda z prędkością nieprzekraczającą 100 km/h, a następny semafor wskazuje sygnał zezwalający na jazdę z największą dozwoloną prędkością',S7:'Jazda z prędkością nieprzekraczającą 100 km/h, a następny semafor wskazuje sygnał zezwalający na jazdę z prędkością nieprzekraczającą 100 km/h',
+ S8:'Jazda z prędkością nieprzekraczającą 100 km/h, a następny semafor wskazuje sygnał zezwalający na jazdę z prędkością nieprzekraczającą 40 lub 60 km/h',S9:'Jazda z prędkością nieprzekraczającą 100 km/h, a następny semafor wskazuje sygnał „Stój”',
+ S10:'Jazda z prędkością nieprzekraczającą 40 km/h, a następny semafor wskazuje sygnał zezwalający na jazdę z największą dozwoloną prędkością',S11:'Jazda z prędkością nieprzekraczającą 40 km/h, a następny semafor wskazuje sygnał zezwalający na jazdę z prędkością nieprzekraczającą 100 km/h',
+ S12:'Jazda z prędkością nieprzekraczającą 40 km/h, a następny semafor wskazuje sygnał zezwalający na jazdę z prędkością nieprzekraczającą 40 lub 60 km/h',S13:'Jazda z prędkością nieprzekraczającą 40 km/h, a następny semafor wskazuje sygnał „Stój”',
+ S10a:'Jazda z prędkością nieprzekraczającą 60 km/h, a następny semafor wskazuje sygnał zezwalający na jazdę z największą dozwoloną prędkością',
+ S11a:'Jazda z prędkością nieprzekraczającą 60 km/h, a następny semafor wskazuje sygnał zezwalający na jazdę z prędkością nieprzekraczającą 100 km/h',
+ S12a:'Jazda z prędkością nieprzekraczającą 60 km/h, a następny semafor wskazuje sygnał zezwalający na jazdę z prędkością nieprzekraczającą 40 lub 60 km/h',
+ S13a:'Jazda z prędkością nieprzekraczającą 60 km/h, a następny semafor wskazuje sygnał „Stój”',
+ Sz:'Sygnał zastępczy – zezwolenie na przejechanie obok semafora wskazującego „Stój”',Ms1:'Jazda manewrowa zabroniona',Ms2:'Jazda manewrowa dozwolona',Sp1:'Semafor wskazuje sygnał „Stój”',Sp2:'Semafor wskazuje sygnał zezwalający na jazdę z największą dozwoloną prędkością',
+ Sp3:'Semafor wskazuje sygnał zezwalający na jazdę z prędkością nieprzekraczającą 100 km/h',Sp4:'Semafor wskazuje sygnał zezwalający na jazdę z prędkością nieprzekraczającą 40 lub 60 km/h',
+ OFF:'Semafor wygaszony – blokada liniowa ustawiona w przeciwnym kierunku'};
+// światła: [górne, dolne pomarańczowe, pas] wg Ie-1
+
+/* ================= PRZEBIEGI ================= */
+function terminal(node,type,dir){
+  for(const s of SIGAT[node]||[]){
+    if(type==='P'&&s.dir===dir&&(s.kind==='main'||s.kind==='sbl')) return s.id;
+    if(type==='M'){
+      if(s.dir===dir&&(s.kind==='tm'||s.kind==='w5'||(s.kind==='main'&&s.m))) return s.id;
+    }
+  }
+  return null;
+}
+function search(start,type){
+  const s=SIG[start], out=[];
+  (function dfs(node,arr,edges,req){
+    const c=cands(node,s.dir), x=SWN[node]; let opts=[];
+    if(!x) opts=c.length?[{e:c[0]}]:[];
+    else if(arr===x.tip) opts=[{e:x.plus,p:'+'},{e:x.minus,p:'-'}].filter(o=>c.includes(o.e));
+    else opts=[{e:x.tip,p:arr===x.plus?'+':'-'}];
+    for(const o of opts){
+      const rq=Object.assign({},req); if(x){rq[x.id]=o.p}
+      const nn=exitNode(o.e,s.dir), ed=[...edges,o.e], t=terminal(nn,type,s.dir);
+      if(t){out.push({dest:t,edges:ed,req:rq});continue}
+      if(BUF[nn]){if(type==='M')out.push({dest:nn,edges:ed,req:rq});continue}
+      if(BOUND[nn]||ed.length>40) continue;
+      dfs(nn,o.e,ed,rq);
+    }
+  })(s.node,null,[],{});
+  return out;
+}
+let sayTm=0;const say=(t,err)=>{LASTSAY.t=t;LASTSAY.e=err?1:0;const m=document.getElementById('msg');m.textContent=t;m.className='msg show'+(err?' err':'');clearTimeout(sayTm);if(MOB)sayTm=setTimeout(()=>m.classList.remove('show'),err?6000:3500)};
+const secsOf=edges=>[...new Set(edges.map(x=>E[x].sec))];
+const swSecs=x=>[x.tip,x.plus,x.minus].map(k=>E[k].sec);
+function setRoute(start,dest,type){
+  if(CL)return net('setRoute',[start,dest,type]);if(!okSt(stOfId(start)))return say(FOREIGN,1);
+  const s=SIG[start];
+  if(type==='P'&&s.kind!=='main') return say('Przebieg pociągowy zaczyna się od semafora.',1);
+  if(type==='M'&&!(s.kind==='tm'||(s.kind==='main'&&s.m))) return say(`Semafor ${nm(start)} nie ma sygnału manewrowego.`,1);
+  if(routeFrom[start]) return say(`Od ${nm(start)} jest już ułożony przebieg.`,1);
+  const c=search(start,type).filter(r=>r.dest===dest).sort((a,b)=>cnt(a)-cnt(b));
+  function cnt(r){return Object.values(r.req).filter(v=>v==='-').length}
+  if(!c.length) return say(`Brak drogi przebiegu ${type==='P'?'pociągowego':'manewrowego'} ${nm(start)} → ${lab(dest)}.`,1);
+  const p=c[0], secs=secsOf(p.edges);
+  if(type==='P'&&SIG[dest]?.kind==='sbl'&&lineBlocked(SIG[dest].line)) return say(`Szlak (${LINES[SIG[dest].line].name}) zamknięty lub ruch wstrzymany – wyprawienie niemożliwe.`,1);
+  if(type==='P'&&SIG[dest]?.kind==='sbl'&&LINES[SIG[dest].line].dir!==SIG[dest].dir) return say(`Blokada liniowa (${LINES[SIG[dest].line].name}) ustawiona w przeciwnym kierunku – użyj ZK.`,1);
+  for(const k of secs){
+    if(isClosed(k)) return say(`Tor ${dn(grpOf(k))} jest zamknięty – przebieg niemożliwy (tylko sygnał zastępczy).`,1);
+    if(lockS[k]) return say(`Odcinek ${dn(k)} jest zablokowany w innym przebiegu.`,1);
+    if(occ[k]&&(type==='P'||k!==secs[secs.length-1])) return say(`Odcinek ${dn(k)} jest zajęty.`,1);
+  }
+  for(const [id,pos] of Object.entries({...p.req})){const q=PAIR[id];if(q){if(p.req[q]&&p.req[q]!==pos)return say(`Zwrotnice ${dn(id)}/${dn(q)} są sprzęgnięte – taka droga jest niemożliwa.`,1);p.req[q]=pos}}
+  for(const w of WK){ if(p.edges.some(x=>w.thru.includes(x))) p.req[w.id]='-';   // jazda przez wykolejnicę – musi być zdjęta
+    else if(p.req[w.flank[0]]===w.flank[1]) p.req[w.id]='+'; }                   // ochrona boczna – założona
+  for(const [id,pos] of Object.entries(p.req)){const x=SW[id];
+    if(x.damaged) return say(`Zwrotnica ${nm(id)} uszkodzona (rozpruta) – przebieg niemożliwy.`,1);
+    if(x.locks.length&&(x.pos!==pos||x.moving)) return say(x.wk?`Wykolejnica ${nm(id)} zablokowana w innym przebiegu (${x.pos==='+'?'założona':'zdjęta'}).`:`Zwrotnica ${nm(id)} zablokowana w innym przebiegu w położeniu ${x.pos}.`,1);
+    if(x.pos!==pos&&swSecs(x).some(k=>occ[k])) return say(`Zwrotnica ${nm(id)} zajęta – nie można przestawić.`,1);
+  }
+  const r={id:rid++,start,dest,type,edges:p.edges,secs,req:p.req,minus:0,vc:'max',ready:0,wasReady:0,dropped:0,cancel:0,rel:0,seen:{}};
+  {let vm=999;for(const [id,pos] of Object.entries(p.req)){const x=SW[id];if(pos==='-'&&!x.wk&&p.edges.includes(x.minus))vm=Math.min(vm,x.vm||60)}
+   if(vm<999){r.minus=1;r.vc=vm>=100?'100':vm>=60?'60':'40'}}
+  secs.forEach(k=>lockS[k]=r);
+  for(const [id,pos] of Object.entries(p.req)){const x=SW[id];x.locks.push(r);if(x.pos!==pos){x.moving=4;x.target=pos}}
+  routes.push(r);routeFrom[start]=r;
+  const sw=Object.entries(p.req).map(([i,v])=>dn(i)+v).join(' ');
+  say(`Ułożono przebieg ${type==='P'?'pociągowy':'manewrowy'} ${nm(start)} → ${lab(dest)}${sw?' (zwr. '+sw+')':''}.`);
+  log(`${type}: ${nm(start)} → ${lab(dest)}${sw?'  ['+sw+']':''}`);
+  return true;
+}
+/* ---- przebieg złożony: od semafora do odległego celu przez kolejne semafory ---- */
+const minusCnt=r=>Object.values(r.req).filter(v=>v==='-').length;
+function planChain(start,target){ // target: id semafora lub {line:k}
+  const hit=d=>target.line?(SIG[d]?.kind==='sbl'&&SIG[d].line===target.line):d===target;
+  let best=null; const q=[[start,[],0]];
+  while(q.length){const [sig,segs,mc]=q.shift(); if(segs.length>=5) continue;
+    const byDest={};for(const r of search(sig,'P')){const m=minusCnt(r);if(byDest[r.dest]===undefined||m<byDest[r.dest])byDest[r.dest]=m}
+    for(const [d,m] of Object.entries(byDest)){const nsegs=[...segs,[sig,d]], nm=mc+m;
+      if(hit(d)){if(!best||nm<best.m||nm===best.m&&nsegs.length<best.segs.length)best={segs:nsegs,m:nm};continue}
+      if(SIG[d]?.kind==='main'&&!segs.some(([a])=>a===d)) q.push([d,nsegs,nm]);}
+  }
+  return best&&best.segs;
+}
+function applyChain(segs,label){
+  if(CL)return net('applyChain',[segs,label]);if(!okSt(stOfId(segs[0][0])))return say(FOREIGN,1);
+  if(segs.length===1) return setRoute(segs[0][0],segs[0][1],'P');
+  const made=[];
+  for(const [a,d] of segs){
+    const ex=routeFrom[a];
+    if(ex&&ex.dest===d&&ex.type==='P') continue;      // ten odcinek już jest ułożony
+    if(!setRoute(a,d,'P')){const why=document.getElementById('msg').textContent;
+      for(const r of made.reverse()) freeRoute(r);
+      return say(`Przebieg ${label} niemożliwy – ${nm(a)} → ${lab(d)}: ${why}`,1)}
+    made.push(routeFrom[a]);
+  }
+  say(`Ułożono przebieg ${label}: ${segs.map(x=>nm(x[0])).join(' → ')} → ${lab(segs[segs.length-1][1])}.`);
+  log(`PP złożony: ${segs.map(x=>nm(x[0])).join(' → ')} → ${lab(segs[segs.length-1][1])}`);
+  return true;
+}
+function routeTo(start,target,type){ // target: id semafora/kozła albo {line:k}
+  if(CL)return net('routeTo',[start,target,type]);if(!okSt(stOfId(start)))return say(FOREIGN,1);
+  if(type==='M'||(!target.line&&search(start,'P').some(r=>r.dest===target))) return target.line?say('Wyjazd na szlak – tylko przebieg pociągowy.',1):setRoute(start,target,type||'P');
+  if(SIG[start]?.kind!=='main') return say('Przebieg pociągowy zaczyna się od semafora.',1);
+  const segs=planChain(start,target);
+  const tl=target.line?`wyjazd ${lineLab(target.line)}`:lab(target);
+  if(!segs) return say(`Brak drogi przebiegu ${nm(start)} → ${tl}.`,1);
+  return applyChain(segs,`${nm(start)} → ${tl}`);
+}
+const lineLab=k=>{const c=LDIR.filter(d=>d.k===k);return (c.find(d=>d.st===SCR.st)||c[0]||{lab:k}).lab};
+const lab=d=>BUF[d]?'kozioł '+BUF[d]+(LCS?' ('+ST[NST[d]].short+')':''):SIG[d]?.hid?'szlak '+lineLab(SIG[d].line):nm(d);
+function freeRoute(r){
+  r.secs.forEach(k=>{if(lockS[k]===r)delete lockS[k]});
+  Object.keys(r.req).forEach(i=>{SW[i].locks=SW[i].locks.filter(x=>x!==r)});
+  routes.splice(routes.indexOf(r),1); if(routeFrom[r.start]===r) delete routeFrom[r.start];
+}
+function cancelRoute(start){
+  if(CL)return net('cancelRoute',[start]);if(!okSt(stOfId(start)))return say(FOREIGN,1);
+  const r=routeFrom[start]; if(!r) return say(`Od ${nm(start)} nie ma przebiegu.`,1);
+  if(r.dropped) return say(`Przebieg ${nm(start)} jest już zwalniany odcinkowo przez pociąg.`,1);
+  if(r.cancel) return say(`Zwalnianie ${nm(start)} już trwa.`,1);
+  const back=N[SIG[start].node][SIG[start].dir==='E'?'west':'east'][0], appr=back&&occ[E[back].sec];
+  if(appr&&r.wasReady){r.cancel=r.type==='P'?180:30;say(`Zwalnianie czasowe przebiegu ${nm(start)}: ${r.cancel} s.`);log(`ZP ${nm(start)} – zwalnianie czasowe ${r.cancel} s`)}
+  else{freeRoute(r);say(`Zwolniono przebieg ${nm(start)}.`);log(`ZP ${nm(start)}`)}
+}
+function throwSwitch(id){
+  if(CL)return net('throwSwitch',[id]);if(!okSt(stOfId(id)))return say(FOREIGN,1);
+  const x=SW[id];
+  if(x.damaged) return say(`Zwrotnica ${nm(id)} uszkodzona (rozpruta) – czekaj na naprawę przez służbę drogową.`,1);
+  const grp=[x,...(PAIR[id]?[SW[PAIR[id]]]:[])], names=grp.map(g=>dn(g.id)).join('/');
+  for(const g of grp){
+    if(g.damaged) return say(`Zwrotnica ${nm(g.id)} uszkodzona (rozpruta) – czekaj na naprawę.`,1);
+    if(g.locks.length) return say(`${g.wk?'Wykolejnica':'Zwrotnica'} ${nm(g.id)} zablokowana w przebiegu.`,1);
+    if(g.moving) return say(`Zwrotnica ${nm(g.id)} jest w ruchu.`,1);
+    if(swSecs(g).some(k=>occ[k])) return say(`Zwrotnica ${nm(g.id)} zajęta.`,1);
+  }
+  const t=x.pos==='+'?'-':'+'; for(const g of grp){g.target=t;g.moving=4}
+  if(x.wk){say(`${t==='+'?'Zakładam':'Zdejmuję'} wykolejnicę ${nm(id)}.`);log(`Wk ${nm(id)} → ${t==='+'?'założona':'zdjęta'}`);return}
+  say(`Przestawiam ${grp.length>1?'zwrotnice sprzęgnięte '+names:'zwrotnicę '+nm(id)} na ${t}.`);log(`ZW ${LCS?ST[stOfId(id)].short+' ':''}${names} → ${t}`);
+}
+function changeDir(k){
+  if(CL)return net('changeDir',[k]);if(!LINES[k].sts.filter(Boolean).some(okSt))return say(FOREIGN,1);
+  const L=LINES[k];
+  if(L.closed) return say(`Szlak (${L.name}) zamknięty.`,1);
+  if(L.secs.some(s=>occ[s]||lockS[s])) return say(`Szlak (${L.name}) zajęty lub w przebiegu – zmiana kierunku niemożliwa.`,1);
+  L.dir=L.dir==='E'?'W':'E';say(`Zmieniono kierunek blokady: ${L.name}.`);log(`ZK ${L.name} → kierunek ${L.dir==='E'?L.ends[1]:L.ends[0]}`);
+}
+
+/* ================= ROZKŁAD ================= */
+// [nr, kat, nazwa, skąd, dokąd, kierunek E=na Kraków / W=na Krzeszowice, postój, czas, szacowany]
+const hm=s=>{const[a,b]=s.split(':');return a*3600+b*60};
+const fmt=(t,sec)=>{t=Math.round(t);const h=Math.floor(t/3600)%24,m=Math.floor(t%3600/60),s=t%60;return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+(sec?':'+String(s).padStart(2,'0'):'')};
+const rnd=Math.random, rDelay=()=>{const u=rnd();return u<.45?rnd()*60:u<.75?60+rnd()*180:u<.9?240+rnd()*360:u<.97?600+rnd()*900:1500+rnd()*1500};
+const TT_0712=[["30704", "SKA3", "", "Kraków Główny", "Oświęcim", "W", 1, "06:02", 0, "3", "Koleje Małopolskie"], ["43527", "K32", "", "Czechowice-Dziedzice", "Kraków Główny", "E", 1, "06:11", 0, "1", "POLREGIO"], ["34302", "K3", "", "Kraków Płaszów", "Katowice", "W", 1, "06:28", 0, "3", "POLREGIO"], ["33108", "K33P", "RABSZTYN", "Kraków Główny", "Wolbrom", "W", 1, "06:38", 0, "2", "POLREGIO"], ["33141", "K33P", "FRANCESCO NULLO", "Wolbrom", "Kraków Główny", "E", 1, "06:39", 0, "1", "POLREGIO"], ["43301", "K3", "KAROLINKA", "Katowice", "Tarnów", "E", 1, "06:48", 0, "1", "POLREGIO"], ["34200", "K32", "", "Kraków Główny", "Czechowice-Dziedzice", "W", 1, "06:56", 0, "2", "POLREGIO"], ["30759", "SKA3", "", "Oświęcim", "Kraków Główny", "E", 1, "07:15", 0, "1", "Koleje Małopolskie"], ["43131", "OsP", "S34 ORLIK", "Częstochowa", "Kraków Płaszów", "E", 1, "07:26", 0, "1", "Koleje Śląskie"], ["34052", "OsP", "S3 GIBKI CUG", "Kraków Płaszów", "Katowice", "W", 1, "07:35", 0, "2", "Koleje Śląskie"], ["43053", "K3P", "", "Katowice", "Kraków Płaszów", "E", 1, "07:38", 0, "1", "POLREGIO"], ["30761", "SKA3", "", "Oświęcim", "Kraków Główny", "E", 1, "07:44", 0, "1", "Koleje Małopolskie"], ["33143", "K33P", "JADWIGA", "Wolbrom", "Kraków Główny", "E", 1, "08:04", 0, "1", "POLREGIO"], ["30708", "SKA3", "", "Kraków Główny", "Oświęcim", "W", 1, "08:10", 0, "2", "Koleje Małopolskie"], ["30763", "SKA3", "", "Oświęcim", "Kraków Główny", "E", 1, "08:16", 0, "1", "Koleje Małopolskie"], ["34304", "K3", "", "Kraków Płaszów", "Katowice", "W", 1, "08:16", 0, "2", "POLREGIO"], ["34130", "OsP", "S34 BIEGAŃSKI", "Kraków Płaszów", "Częstochowa", "W", 1, "08:37", 0, "2", "Koleje Śląskie"], ["43303", "K3", "", "Katowice", "Kraków Płaszów", "E", 1, "08:51", 0, "1", "POLREGIO"], ["30710", "SKA3", "", "Kraków Główny", "Oświęcim", "W", 1, "09:09", 0, "2", "Koleje Małopolskie"], ["30765", "SKA3", "", "Oświęcim", "Kraków Główny", "E", 1, "09:25", 0, "1", "POLREGIO"], ["34202", "K32", "", "Kraków Główny", "Czechowice-Dziedzice", "W", 1, "09:30", 0, "2", "POLREGIO"], ["43055", "OsP", "S3 GIBKI CUG", "Katowice", "Kraków Płaszów", "E", 1, "09:39", 0, "1", "Koleje Śląskie"], ["34054", "K3P", "NIKIFOR", "Krynica-Zdrój", "Katowice", "W", 1, "09:41", 0, "2", "POLREGIO"], ["43201", "K32", "", "Czechowice-Dziedzice", "Kraków Główny", "E", 1, "10:09", 0, "3", "POLREGIO"], ["34306", "K3", "", "Kraków Płaszów", "Katowice", "W", 1, "10:17", 0, "2", "POLREGIO"], ["30767", "SKA3", "", "Oświęcim", "Tarnów", "E", 1, "10:29", 0, "1", "Koleje Małopolskie"], ["43305", "K3", "", "Katowice", "Kraków Płaszów", "E", 1, "10:46", 0, "1", "POLREGIO"], ["30769", "SKA3", "", "Oświęcim", "Tarnów", "E", 1, "10:59", 0, "1", "Koleje Małopolskie"], ["30714", "SKA3", "", "Kraków Główny", "Oświęcim", "W", 1, "11:07", 0, "2", "Koleje Małopolskie"], ["43057", "K3P", "", "Katowice", "Kraków Płaszów", "E", 1, "11:39", 0, "1", "POLREGIO"], ["33468", "SKA3", "", "Tarnów", "Oświęcim", "W", 1, "11:41", 0, "2", "Koleje Małopolskie"], ["43133", "OsP", "S34 BOLESŁAW CHROBRY", "Częstochowa", "Kraków Główny", "E", 1, "11:45", 0, "1", "Koleje Śląskie"], ["34056", "OsP", "S3 GIBKI CUG", "Kraków Płaszów", "Katowice", "W", 1, "11:51", 0, "2", "Koleje Śląskie"], ["34132", "OsP", "S34 BOLESŁAW CHROBRY", "Kraków Główny", "Częstochowa", "W", 1, "12:17", 0, "2", "Koleje Śląskie"], ["43203", "K32", "BAURSKI", "Czechowice-Dziedzice", "Tarnów", "E", 1, "12:22", 0, "1", "POLREGIO"], ["34204", "K32", "", "Kraków Główny", "Czechowice-Dziedzice", "W", 1, "12:24", 0, "2", "POLREGIO"], ["43307", "K3", "", "Katowice", "Kraków Płaszów", "E", 1, "12:31", 0, "1", "POLREGIO"], ["34308", "K3", "KAROLINKA", "Tarnów", "Katowice", "W", 1, "12:34", 0, "2", "POLREGIO"], ["33145", "K33P", "JURAJSKI", "Wolbrom", "Kraków Główny", "E", 1, "13:01", 0, "1", "POLREGIO"], ["30773", "SKA3", "", "Oświęcim", "Tarnów", "E", 1, "13:04", 0, "1", "Koleje Małopolskie"], ["33470", "SKA3", "", "Tarnów", "Oświęcim", "W", 1, "13:15", 0, "2", "Koleje Małopolskie"], ["43059", "OsP", "S3 GIBKI CUG", "Katowice", "Kraków Płaszów", "E", 1, "13:38", 0, "1", "Koleje Śląskie"], ["34058", "K3P", "SAPIEHA", "Kraków Płaszów", "Katowice", "W", 1, "13:43", 0, "2", "POLREGIO"], ["33472", "SKA3", "", "Tarnów", "Oświęcim", "W", 1, "13:55", 0, "1", "Koleje Małopolskie"], ["30775", "SKA3", "", "Oświęcim", "Kraków Główny", "E", 1, "14:17", 0, "1", "Koleje Małopolskie"], ["34310", "K3", "", "Kraków Płaszów", "Katowice", "W", 1, "14:19", 0, "2", "POLREGIO"], ["33114", "K33P", "", "Kraków Główny", "Olkusz", "W", 1, "14:34", 0, "2", "POLREGIO"], ["43309", "K3", "", "Katowice", "Kraków Płaszów", "E", 1, "14:50", 0, "1", "POLREGIO"], ["33474", "SKA3", "", "Tarnów", "Oświęcim", "W", 1, "14:59", 0, "2", "Koleje Małopolskie"], ["43135", "OsP", "S34 SPISAK", "Częstochowa", "Kraków Płaszów", "E", 1, "15:13", 0, "1", "Koleje Śląskie"], ["33127", "K7P", "DUNAJEC", "Oświęcim", "Nowy Sącz", "E", 1, "15:23", 0, "1", "Koleje Małopolskie"], ["34312", "Os", "S3", "Kraków Płaszów", "Katowice", "W", 1, "15:27", 0, "2", "Koleje Śląskie"], ["43061", "K3P", "", "Katowice", "Kraków Płaszów", "E", 1, "15:32", 0, "1", "POLREGIO"], ["33116", "K33P", "FRANCESCO NULLO", "Kraków Główny", "Wolbrom", "W", 1, "15:37", 0, "2", "POLREGIO"], ["30779", "SKA3", "", "Oświęcim", "Kraków Główny", "E", 1, "16:13", 0, "1", "Koleje Małopolskie"], ["34206", "K32", "BAURSKI", "Tarnów", "Czechowice-Dziedzice", "W", 1, "16:16", 0, "2", "POLREGIO"], ["34314", "K3", "", "Kraków Płaszów", "Katowice", "W", 1, "16:25", 0, "2", "POLREGIO"], ["34134", "OsP", "S34 SPISAK", "Kraków Płaszów", "Częstochowa", "W", 1, "16:36", 0, "2", "Koleje Śląskie"], ["33118", "K33P", "JADWIGA", "Kraków Główny", "Wolbrom", "W", 1, "16:41", 0, "2", "POLREGIO"], ["43311", "K3", "", "Katowice", "Kraków Płaszów", "E", 1, "17:00", 0, "3", "POLREGIO"], ["33476", "SKA3", "", "Tarnów", "Oświęcim", "W", 1, "17:08", 0, "2", "Koleje Małopolskie"], ["33147", "K33P", "", "Olkusz", "Kraków Główny", "E", 1, "17:08", 0, "1", "POLREGIO"], ["30740", "SKA3", "", "Kraków Główny", "Krzeszowice", "W", 1, "17:16", 0, "2", "POLREGIO"], ["30781", "SKA3", "", "Oświęcim", "Kraków Główny", "E", 1, "17:25", 0, "1", "Koleje Małopolskie"], ["34060", "K3P", "", "Kraków Płaszów", "Katowice", "W", 1, "17:41", 0, "2", "POLREGIO"], ["43313", "Os", "S3", "Katowice", "Kraków Płaszów", "E", 1, "17:48", 0, "1", "Koleje Śląskie"], ["34208", "K32", "", "Kraków Główny", "Czechowice-Dziedzice", "W", 1, "17:51", 0, "2", "POLREGIO"], ["3400", "IC", "ŻYLICA", "Kraków Główny", "Bielsko-Biała Główna", "W", 0, "06:00", 1, "", "PKP Intercity"], ["132", "IC", "CHEŁMOŃSKI / SAXONIA", "Kraków Główny", "Horka / Świnoujście", "W", 0, "06:05", 1, "", "PKP Intercity"], ["203", "EC", "DANUBIUS", "Kraków Główny", "Petrovice u Karviné", "W", 0, "06:32", 1, "", "PKP Intercity"], ["3804", "IC", "MALCZEWSKI", "Kraków Główny", "Kołobrzeg", "W", 0, "06:46", 1, "", "PKP Intercity"], ["36106", "TLK", "SZCZELINIEC", "Kraków Główny", "Jelenia Góra", "W", 0, "07:07", 1, "", "PKP Intercity"], ["37102", "TLK", "PUŁASKI", "Kraków Główny", "Poznań Główny", "W", 0, "07:24", 1, "", "PKP Intercity · trasa do potw."], ["216", "EC", "OLZA", "Kraków Główny", "Petrovice u Karviné", "W", 0, "07:48", 1, "", "PKP Intercity"], ["56", "EC", "WAWEL", "Kraków Główny", "Frankfurt (Oder)", "W", 0, "08:08", 1, "", "PKP Intercity"], ["134", "IC", "WYCZÓŁKOWSKI / VIA REGIA", "Kraków Główny", "Horka / Świnoujście", "W", 0, "10:06", 1, "", "PKP Intercity"], ["3402", "IC", "DĘBOWIEC", "Kraków Główny", "Bielsko-Biała Główna", "W", 0, "10:10", 1, "", "PKP Intercity"], ["205", "EC", "PRATER", "Kraków Główny", "Petrovice u Karviné", "W", 0, "10:36", 1, "", "PKP Intercity"], ["3810", "IC", "KOSSAK", "Kraków Główny", "Kołobrzeg", "W", 0, "10:54", 1, "", "PKP Intercity"], ["37104", "TLK", "KOZICA", "Kraków Główny", "Poznań Główny", "W", 0, "11:18", 1, "", "PKP Intercity"], ["3822", "IC", "SUKIENNICE", "Kraków Główny", "Szczecin Główny", "W", 0, "11:23", 1, "", "PKP Intercity"], ["114", "EC", "CRACOVIA", "Kraków Główny", "Petrovice u Karviné", "W", 0, "11:35", 1, "", "PKP Intercity"], ["58", "EC", "GALICJA", "Kraków Główny", "Rzepin", "W", 0, "12:03", 1, "", "PKP Intercity"], ["3814", "IC", "MATEJKO", "Kraków Główny", "Szczecin Główny", "W", 0, "14:02", 1, "", "PKP Intercity"], ["3404", "IC", "BALTAZAR", "Kraków Główny", "Bielsko-Biała Główna", "W", 0, "14:08", 1, "", "PKP Intercity"], ["207", "EC", "PORTA MORAVICA", "Kraków Główny", "Petrovice u Karviné", "W", 0, "14:11", 1, "", "PKP Intercity"], ["38106", "TLK", "OSTERWA", "Kraków Główny", "Szczecin Główny", "W", 0, "14:30", 1, "", "PKP Intercity"], ["3716", "IC", "FAŁAT", "Kraków Główny", "Poznań Główny", "W", 0, "14:50", 1, "", "PKP Intercity"], ["3720", "IC", "CEGIELSKI", "Kraków Główny", "Poznań Główny", "W", 0, "15:08", 1, "", "PKP Intercity"], ["36103", "TLK", "SUDETY", "Kraków Główny", "Jelenia Góra", "W", 0, "15:14", 1, "", "PKP Intercity"], ["212", "EC", "COMENIUS", "Kraków Główny", "Petrovice u Karviné", "W", 0, "16:01", 1, "", "PKP Intercity"], ["3718", "IC", "MEHOFFER", "Kraków Główny", "Zielona Góra Główna", "W", 0, "16:06", 1, "", "PKP Intercity · trasa do potw."], ["3724", "IC", "WYBICKI", "Kraków Główny", "Poznań Główny", "W", 0, "17:36", 1, "", "PKP Intercity"], ["73010", "IC", "URSA", "Rzepin", "Kraków Główny", "E", 0, "06:22", 1, "", "PKP Intercity"], ["416", "IC", "CARPATIA", "Bohumín", "Kraków Główny", "E", 0, "06:55", 1, "", "PKP Intercity"], ["6304", "IC", "GROTTGER", "Wrocław Główny", "Kraków Główny", "E", 0, "07:53", 1, "", "PKP Intercity"], ["4306", "IC", "BŁATNIA", "Bielsko-Biała Główna", "Kraków Główny", "E", 0, "08:35", 1, "", "PKP Intercity"], ["6302", "IC", "WYSPIAŃSKI", "Wrocław Główny", "Kraków Główny", "E", 0, "09:06", 1, "", "PKP Intercity"], ["63100", "TLK", "PLANTY", "Wrocław Główny", "Kraków Główny", "E", 0, "09:14", 1, "", "PKP Intercity"], ["6300", "IC", "SIEMIRADZKI", "Wrocław Główny", "Kraków Główny", "E", 0, "09:46", 1, "", "PKP Intercity"], ["7324", "IC", "WYBICKI", "Poznań Główny", "Kraków Główny", "E", 0, "10:19", 1, "", "PKP Intercity"], ["8331", "IC", "ŚLĄZAK", "Szczecin Główny", "Kraków Główny", "E", 0, "11:02", 1, "", "PKP Intercity"], ["213", "EC", "COMENIUS", "Petrovice u Karviné", "Kraków Główny", "E", 0, "11:57", 1, "", "PKP Intercity"], ["7318", "IC", "MEHOFFER", "Zielona Góra Główna", "Kraków Główny", "E", 0, "12:03", 1, "", "PKP Intercity · trasa do potw."], ["63103", "TLK", "SUDETY", "Jelenia Góra", "Kraków Główny", "E", 0, "12:40", 1, "", "PKP Intercity"], ["7320", "IC", "CEGIELSKI", "Poznań Główny", "Kraków Główny", "E", 0, "12:51", 1, "", "PKP Intercity"], ["7316", "IC", "FAŁAT", "Poznań Główny", "Kraków Główny", "E", 0, "13:07", 1, "", "PKP Intercity"], ["83106", "TLK", "OSTERWA", "Szczecin Główny", "Kraków Główny", "E", 0, "13:19", 1, "", "PKP Intercity"], ["206", "EC", "PORTA MORAVICA", "Petrovice u Karviné", "Kraków Główny", "E", 0, "13:25", 1, "", "PKP Intercity"], ["4304", "IC", "BALTAZAR", "Bielsko-Biała Główna", "Kraków Główny", "E", 0, "13:31", 1, "", "PKP Intercity"], ["8314", "IC", "MATEJKO", "Szczecin Główny", "Kraków Główny", "E", 0, "13:50", 1, "", "PKP Intercity"], ["59", "EC", "GALICJA", "Frankfurt (Oder)", "Kraków Główny", "E", 0, "15:47", 1, "", "PKP Intercity"], ["115", "EC", "CRACOVIA", "Petrovice u Karviné", "Kraków Główny", "E", 0, "16:25", 1, "", "PKP Intercity"], ["73104", "TLK", "KOZICA", "Poznań Główny", "Kraków Główny", "E", 0, "16:40", 1, "", "PKP Intercity"], ["8322", "IC", "SUKIENNICE", "Szczecin Główny", "Kraków Główny", "E", 0, "16:49", 1, "", "PKP Intercity"], ["4302", "IC", "DĘBOWIEC", "Bielsko-Biała Główna", "Kraków Główny", "E", 0, "16:55", 1, "", "PKP Intercity"], ["8310", "IC", "KOSSAK", "Kołobrzeg", "Kraków Główny", "E", 0, "17:10", 1, "", "PKP Intercity"], ["204", "EC", "PRATER", "Petrovice u Karviné", "Kraków Główny", "E", 0, "17:34", 1, "", "PKP Intercity"], ["135", "IC", "VIA REGIA / WYCZÓŁKOWSKI", "Horka / Świnoujście", "Kraków Główny", "E", 0, "17:53", 1, "", "PKP Intercity"]];
+// pociągi towarowe w lukach rozkładu – generowane deterministycznie (ćwiczeniowe)
+// kategorie wg PLK: T?E/T?S – trakcja elektryczna/spalinowa; TC intermodalny, TM masowy całopociągowy,
+// TN niemasowy całopociągowy, TG masowy do/z przejść granicznych, LT lokomotywa luzem (towarowa)
+(function(){
+  const hm2=s=>{const[a,b]=s.split(':');return a*3600+b*60};
+  // [kat, przewoźnik, stacja zach. (od Krzeszowic), stacja wsch. (od Krakowa), waga losowania]
+  const F=[
+   ['TME','PKP Cargo','Jaworzno Szczakowa','Kraków Nowa Huta Towarowa',5],
+   ['TME','KOLPREM','Pawłowice Śląskie','Kraków Nowa Huta Towarowa',3],
+   ['TME','Orlen KolTrans','Trzebinia','Kraków Bieżanów',2],
+   ['TCE','PKP Cargo','Sławków Euroterminal','Kraków Prokocim Towarowy',2],
+   ['TCE','CTL Logistics','Gliwice Port','Kraków Bieżanów',2],
+   ['TNE','DB Cargo Polska','Katowice Muchowiec','Kraków Płaszów Towarowy',2],
+   ['TNE','Rail Polska','Dąbrowa Górnicza Towarowa','Kraków Nowa Huta Towarowa',2],
+   ['TGE','Captrain Polska','Zebrzydowice','Kraków Nowa Huta Towarowa',1],
+   ['TMS','Rail Polska','Bukowno','Kraków Bieżanów',1],
+   ['LTE','PKP Cargo','Trzebinia','Kraków Płaszów Towarowy',2]];
+  const W=F.reduce((a,f)=>a+f[4],0);
+  let seed=712, rr=()=>(seed=(seed*16807)%2147483647)/2147483647, k=0;
+  const pick=()=>{let x=rr()*W;for(const f of F){x-=f[4];if(x<=0)return f}return F[0]};
+  for(const dir of ['E','W']){
+    const ts=TT_0712.filter(r=>r[5]===dir).map(r=>hm2(r[7])).sort((a,b)=>a-b);
+    const pts=[hm2('05:58'),...ts,hm2('18:00')];
+    for(let i=0;i<pts.length-1;i++){const g=pts[i+1]-pts[i];if(g<15*60)continue;
+      const n=g>=40*60?2:1;
+      for(let j=1;j<=n;j++){const t=pts[i]+g*j/(n+1)+(rr()-.5)*120, f=pick();
+        let nr=(dir==='E'?641001:462002)+(k++)*24; if(dir==='E'&&nr%2===0)nr++; if(dir==='W'&&nr%2)nr++;
+        const hh=Math.floor(t/3600),mm=Math.min(59,Math.round(t%3600/60));
+        TT_0712.push([String(nr),f[0],'',dir==='E'?f[2]:f[3],dir==='E'?f[3]:f[2],dir,0,String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0'),0,'',f[1]]);}
+    }
+  }
+})();
+T=hm('05:55');
+const FR=c=>/^(T[ACGKLMNR][ES]|LT[ES])$/.test(c);
+// Pociągi lotniskowe SKA1 Kraków Lotnisko ↔ Wieliczka Rynek-Kopalnia – przyjazdy i odjazdy w Krakowie Lotnisku wg Portalu Pasażera (Twoje zrzuty, 07.12.2026); czas = godzina w Krakowie Lotnisku
+const TT_AIR=[];
+if(HAS.mn||HAS.kl){
+  const T1=(k,a,b,c)=>k<=a||(k>=b&&k<=c);   // tor 1 / tor 2 przy peronie lotniska
+  for(let k=0;k<=24;k++){const t=fmt(hm('05:53')+k*1800);TT_AIR.push([String(33305+2*k),'SKA1','','Wieliczka Rynek-Kopalnia','Kraków Lotnisko','W',1,t,0,T1(k,2,12,20)?'1c':'2d','Koleje Małopolskie','AIR'])}
+  for(let k=0;k<=23;k++){const t=fmt(hm('06:17')+k*1800);TT_AIR.push([String(33204+2*k),'SKA1','','Kraków Lotnisko','Wieliczka Rynek-Kopalnia','E',1,t,0,T1(k,2,12,20)?'1c':'2d','Koleje Małopolskie','AIR'])}}
+// Kraków Mydlniki – odjazdy wg Portalu Pasażera (Twoje zrzuty, 07.12.2026): nr → [odjazd, tor]
+const MN_TT={'34302':['06:14','2'],'43527':['06:18','1'],'34200':['06:48','2'],'43301':['06:54','1'],'30759':['07:22','1'],'30761':['07:51','1'],'30708':['08:03','4'],'34304':['08:09','2'],'30763':['08:23','1'],'43303':['08:58','1'],'30710':['09:02','2'],'34202':['09:23','2'],'30765':['09:32','1'],'34306':['10:10','2'],'43201':['10:17','1'],'30767':['10:36','1'],'43305':['10:53','1'],'30714':['11:00','2'],'30769':['11:12','3'],'33468':['11:34','4'],'34204':['12:16','4'],'34308':['12:27','2'],'43203':['12:30','1'],'43307':['12:38','1'],'33470':['13:08','2'],'30773':['13:17','3'],'33472':['13:48','2'],'34310':['14:12','2'],'30775':['14:24','1'],'33474':['14:52','2'],'43309':['14:56','1'],'34312':['15:20','2'],'33127':['15:30','1'],'34206':['16:08','2'],'34314':['16:18','2'],'30779':['16:20','1'],'33476':['17:01','2'],'43311':['17:06','1'],'30740':['17:08','2'],'30781':['17:33','1'],'34208':['17:43','2'],'43313':['18:03','3']};
+// przyjazdy wg Portalu Pasażera: nr → 'HH:MM' (do uzupełnienia; bez danych przyjazd = odjazd − 1 min, oznaczony „~”)
+const ARR={zb:{'30704':'05:54','43527':'06:10','34302':'06:21','33108':'06:37','33141':'06:38','43301':'06:47','34200':'06:55','30759':'07:14','43131':'07:25','34052':'07:34','43053':'07:37','30761':'07:43','33143':'08:03','30708':'08:09','30763':'08:15','34304':'08:15','34130':'08:36','43303':'08:50','30710':'09:08','30765':'09:24','34202':'09:30','43055':'09:38','34054':'09:40','43201':'10:00','34306':'10:16','30767':'10:29','43305':'10:45','30769':'10:59','30714':'11:06','43057':'11:38','33468':'11:41','43133':'11:44','34056':'11:50','34132':'12:16','43203':'12:21','34204':'12:23','43307':'12:30','34308':'12:33','33145':'13:00','30773':'13:04','33470':'13:14','43059':'13:37','34058':'13:42','33472':'13:54','30775':'14:16','34310':'14:18','33114':'14:33','43309':'14:49','33474':'14:58','43135':'15:12','33127':'15:22','34312':'15:26','43061':'15:30','33116':'15:36','30779':'16:12','34206':'16:15','34314':'16:24','34134':'16:33','33118':'16:40','43311':'16:51','33147':'17:07','33476':'17:07','30740':'17:15','30781':'17:25','34060':'17:40','43313':'17:47','34208':'17:50'},mn:{'34302':'06:14','43527':'06:18','34200':'06:48','43301':'06:54','30759':'07:21','30761':'07:51','30708':'07:56','34304':'08:08','30763':'08:22','43303':'08:57','30710':'09:01','34202':'09:22','30765':'09:32','34306':'10:09','43201':'10:16','30767':'10:36','43305':'10:52','30714':'10:59','30769':'11:06','33468':'11:24','34204':'12:08','34308':'12:27','43203':'12:29','43307':'12:37','33470':'13:07','30773':'13:11','33472':'13:47','34310':'14:11','30775':'14:23','33474':'14:51','43309':'14:56','34312':'15:20','33127':'15:30','34206':'16:07','34314':'16:18','30779':'16:20','33476':'17:00','43311':'17:06','30740':'17:08','30781':'17:32','34208':'17:43','43313':'17:55'}};
+const ACT={zb:['zb','rz'],mn:['rz','wa','mn','bro','ml','zk'],kl:['kl','ol'],lcs:['zb','rz','wa','mn','bro','ml','zk','kl','ol']}[MODE];   // posterunki/przystanki na pulpicie
+const STS=ACT.filter(k=>!ST[k].prz);                                          // stacje z kolumnami w rozkładzie
+const ORD={E:['zb','rz','wa','kl','ol','zk','ml','mn','bro']};ORD.W=[...ORD.E].reverse();
+const TRKS={kl:['1c','2d','1','2'],zb:['1','2','3'],mn:['1','2','3','4','6','5a','9','7a']};
+function rlines(rt,dir){
+  if(rt==='AIR') return (dir==='E'?[HAS.kl?null:'mLT1',HAS.mn?'mKGP':'kML1']:[HAS.mn?'mKGY':'kML2',HAS.kl?null:'mLT2']).map(k=>k&&LK(k));
+  const west=HAS.zb?(dir==='E'?'WL1':'WL2'):(dir==='E'?'mZL1':'mZL2');
+  const east=HAS.mn?(rt==='ZF'?(dir==='E'?'mPd1':'mPd2'):(dir==='E'?'mKG1':'mKG2')):(dir==='E'?'EL1':'EL2');
+  return (dir==='E'?[west,east]:[east,west]).map(LK);
+}
+const plan=TT_0712.map(r=>[...r,FR(r[1])?'ZF':'Z133']).concat(TT_AIR).map(([nr,cat,name,from,to,dir,stop,t,est,trk,car,rt])=>{
+  const fast=/IC|EC|TLK/.test(cat), fr=FR(cat), sg=dir==='E'?1:-1, calls={};
+  if(rt!=='AIR'){const tz=hm(t);
+    calls.zb={t:tz,stop:!!stop,est:!!est,trk:trk||(dir==='E'?'1':'2'),trkSrc:!!trk};
+    const m=MN_TT[nr];
+    calls.mn=m?{t:hm(m[0]),stop:true,est:false,trk:m[1],trkSrc:true}
+              :{t:tz+sg*(stop?300:fr?270:180),stop:false,est:true,trk:fr?(dir==='E'?'3':'6'):(dir==='E'?'1':'2'),trkSrc:false};
+    if(!fr){const zA=stop?(ARR.zb[nr]?hm(ARR.zb[nr]):tz-60):tz, mA2=m?(ARR.mn[nr]?hm(ARR.mn[nr]):calls.mn.t-60):calls.mn.t;   // przystanki na szlaku Zb–Mn (szacunek)
+      calls.rz={t:dir==='E'?tz+180:zA-180,stop:!!m,est:true};calls.wa={t:dir==='E'?mA2-120:calls.mn.t+120,stop:!!m,est:true}}
+    if(!fr){const mA=ARR.mn[nr],base=dir==='W'&&m&&mA?hm(mA):calls.mn.t;calls.bro={t:base+sg*180,stop:!!stop,est:true}}   // w Bronowicach stają wszystkie stające w Zabierzowie
+  } else {const tk=hm(t);   // czasy na przystankach wg przykładowych pociągów 33305 i 33204 (takt co 30 min)
+    if(dir==='W'){calls.bro={ta0:tk-660,t:tk-660,stop:true,est:true};calls.mn={t:tk-570,stop:false,est:true,trk:'7a',trkSrc:false};
+      calls.ml={ta0:tk-480,t:tk-420,stop:true,est:true};calls.zk={ta0:tk-360,t:tk-360,stop:true,est:true};calls.ol={ta0:tk-240,t:tk-180,stop:true,est:true};
+      calls.kl={ta0:tk,t:tk,stop:true,est:false,trk,trkSrc:true,term:1}}
+    else {calls.kl={t:tk,stop:true,est:false,trk,trkSrc:true,orig:1};calls.ol={ta0:tk+120,t:tk+180,stop:true,est:true};calls.zk={ta0:tk+300,t:tk+300,stop:true,est:true};
+      calls.ml={ta0:tk+360,t:tk+420,stop:true,est:true};calls.mn={t:tk+510,stop:false,est:true,trk:'9',trkSrc:false};calls.bro={ta0:tk+600,t:tk+600,stop:true,est:true}}}
+  for(const k of Object.keys(calls)){const c=calls[k];if(!ACT.includes(k)){delete calls[k];continue}
+    const a=ARR[k]&&ARR[k][nr];c.ta=c.ta0||(c.stop?(a?hm(a):c.t-60):c.t);c.taEst=c.stop?!a:c.est;
+    Object.assign(c,{act:null,arr:null,trkAct:'',sugTrk:null})}
+  const order=ORD[dir].filter(k=>calls[k]); if(!order.length) return null;
+  const first=calls[order[0]], [inL,outL]=rlines(rt,dir);
+  const p={nr,cat,name,from,to,dir,rt,calls,order,t:first.t,anyStop:order.some(k=>calls[k].stop),inL,outL,
+   dirTxt:rt==='AIR'?(dir==='E'?'→ Kraków Gł.':'← Lotnisko'):dir==='E'?(rt==='ZF'&&HAS.mn?'→ Podłęże':'→ Kraków'):(rt==='ZF'&&HAS.mn&&!HAS.zb?'← Podłęże → Zab.':'← Krzeszowice'),
+   len:fr?({LTE:22,LTS:22,TCE:560,TNE:420,TGE:600,TME:620,TMS:500}[cat]||550)+(/^LT/.test(cat)?0:Math.round(rnd()*80)):fast?(cat==='EC'?280:320):(/KML|SKA/.test(cat)?75:105),
+   vmax:fr?({LTE:100,TCE:100,TNE:90,TGE:80,TME:80,TMS:70}[cat]||80):rt==='AIR'?80:120,acc:fr?(/^LT/.test(cat)?.5:.12):fast?.35:.6,
+   delay:Math.round(rDelay()),dwellMin:25+Math.round(rnd()*50),car:car||'',state:'plan',act:null,train:null};
+  p.orig=!!first.orig;p.spawn=p.orig?first.t-600:first.ta-(first.stop?200:140)+p.delay*(.9+rnd()*.2);
+  return p}).filter(Boolean).sort((a,b)=>a.t-b.t);
+const firstSt=p=>p.order.find(k=>!ST[k].prz);
+// początek dyżuru o wybranej godzinie: start 5 min wcześniej; pociągi, które przed tą chwilą zakończyły bieg przez pulpit, są pominięte
+T=H0*3600-300;
+if(H0>6) for(const p of plan){const last=Math.max(...p.order.map(k=>p.calls[k].t));if(last+p.delay<T+120){p.state='odjechał';p.skipped=1;p.dkSaid=1}}
+// obrót składów na Kraków Lotnisko: każdy odjazd z lotniska jest kontynuacją wcześniej przybyłego pociągu (ten sam tor wg rozkładu, ≥10 min na obrót)
+{const A=plan.filter(p=>p.calls.kl&&p.calls.kl.term),D=plan.filter(p=>p.orig&&p.calls.kl).sort((a,b)=>a.calls.kl.t-b.calls.kl.t),used=new Set();
+ for(const d of D){const cd=d.calls.kl;let best=null;for(const a of A){const ca=a.calls.kl;if(used.has(a)||ca.trk!==cd.trk)continue;const ta=ca.ta!=null?ca.ta:ca.t;if(ta<=cd.t-600&&ta>=cd.t-5400&&(!best||ta>(best.calls.kl.ta!=null?best.calls.kl.ta:best.calls.kl.t)))best=a}
+   if(best){used.add(best);d.fromQ=best;best.toQ=d}
+   if(!d.skipped&&(!best||best.skipped)&&cd.t-1800<=T)d.spawn=T}}   // skład przybył przed dyżurem – stoi już przy peronie
+
+/* ================= POCIĄGI ================= */
+const L=ed=>E[ed].len;
+function spawn(p){
+  if(p.orig){const c=p.calls.kl,q=p.fromQ;let ed;
+    if(q&&!q.skipped){const o=q.train;   // czekamy, aż skład z pociągu przyjeżdżającego zakończy bieg
+      const sec0=o&&o.termDone&&!o.gone?E[o.path[o.path.length-1]].sec:null;ed=sec0&&['ke1','kd1'].find(e=>E[e].sec===sec0);
+      if(!ed){p.state='czeka';p.waitStock=1;return}}
+    else ed={'1c':'ke1','2d':'kd1'}[c.trk]||'ke1';
+    p.waitStock=0;const sec=E[ed].sec;
+    {const o=occ[sec];if(o&&o.termDone){o.gone=true;trains.splice(trains.indexOf(o),1);delete occ[sec];log(`Skład ${o.p.cat} ${o.p.nr} odjedzie jako ${p.cat} ${p.nr} (tor ${dn(sec)})`,'g')}}
+    {const lk=lockS[sec];if(occ[sec]||(lk&&!lk.dropped)){p.state='czeka';return}}
+    const t={id:tid++,p,dir:'E',path:[ed],head:Math.min(L(ed)-5,p.len+20),v:0,limit:p.vmax,dwell:T,dwellSt:'kl',dn:{},gone:false};
+    trains.push(t);occ[sec]=t;p.train=t;p.state='postój';c.arr=T;c.trkAct=SECTRK[sec]||'';p.pred=0;if(!(q&&!q.skipped))log(`${p.cat} ${p.nr} – skład stoi na torze ${c.trkAct} (${ST.kl.name})${q?`, przybył przed dyżurem jako ${q.cat} ${q.nr}`:''}`,'g');return}
+  const opts=[p.inL,LPAIR[p.inL]].filter(k=>k&&LINES[k]&&LINES[k].spawn[p.dir]).map(k=>[k,LINES[k].spawn[p.dir]]);
+  if(!opts.length){p.state='czeka';return}
+  const ok=opts.find(([k,f])=>LINES[k].dir===p.dir&&!lineBlocked(k)&&!occ[E[f].sec]&&!lockS[E[f].sec]&&(k===opts[0][0]||lineBlocked(opts[0][0])));
+  if(!ok){p.state='czeka';return}
+  const first=ok[1]; if(ok[0]!==opts[0][0]) log(`${p.cat} ${p.nr} jedzie po torze szlakowym ${lineLab(ok[0])} (niewłaściwym)`,'w');
+  const t={id:tid++,p,dir:p.dir,path:[first],head:0,v:p.vmax/3.6*.9,limit:p.vmax,dwell:null,dn:{},gone:false};
+  if(rnd()<.09){const ev=p.anyStop?['osoby','zwierzyna','uderzenie','zaslab','drzwi','drzwi']:['osoby','zwierzyna','uderzenie'];t.ev=ev[Math.floor(rnd()*ev.length)];t.evAt=T+40+rnd()*60}
+  trains.push(t);occ[E[first].sec]=t;p.train=t;p.state='szlak';const c0=p.calls[p.order[0]],pd=Math.round((T+(c0.stop?200:140)-p.t)/60);p.pred=pd;const fs=firstSt(p);
+  log(`${p.cat} ${p.nr} wjechał na szlak od ${LINES[ok[0]].ends[p.dir==='E'?0:1]}${pd>0?` – opóźnienie ok. +${pd} min`:''}${fs?`, planowo tor ${p.calls[fs].trk}${LCS?' ('+ST[fs].name+')':''}`:''}`,pd>=5?'w':'g');
+}
+function lookAhead(t){
+  let ed=t.path[t.path.length-1], d=L(ed)-t.head, node=exitNode(ed,t.dir), arr=ed, sz=t.sz; const cons=[];
+  for(let k=0;k<40&&d<3500;k++){
+    for(const s of SIGAT[node]||[]) if(s.dir===t.dir&&(s.kind==='main'||s.kind==='sbl')){
+      if(s.a==='OFF') continue;
+      if(s.a==='Sz'){sz=true;if(40<t.limit)cons.push([40/3.6,d]);continue}
+      const c=CAT(s.a);
+      if(c==='stop') {cons.push([0,d-15,0,s.id]);return cons}
+      const v={max:t.p.vmax,'100':100,'60':60,'40':40}[c]; if(v<t.limit) cons.push([v/3.6,d]);
+    }
+    {const sn=STOPN[t.dir][node];if(sn&&t.p.calls[sn]?.stop&&!t.dn[sn]){cons.push([0,d-4,sn]);return cons}}
+    if(BOUND[node]) return cons;
+    const nx=sz?nextEdgeSz(node,arr,t.dir):nextEdge(node,arr,t.dir); if(!nx){cons.push([0,d-10]);return cons}
+    if(sz){const o=occ[E[nx].sec];if(o&&o!==t){cons.push([0,d-25]);return cons}}
+    d+=L(nx);arr=nx;node=exitNode(nx,t.dir);
+  }
+  return cons;
+}
+function exitFree(t){ // pociąg odjeżdża z peronu stacji dopiero przy sygnale zezwalającym na najbliższym semaforze (z przystanku – wg rozkładu)
+  if(ST[t.dwellSt]?.prz) return true;
+  let ed=t.path[t.path.length-1], node=exitNode(ed,t.dir), arr=ed;
+  for(let k=0;k<30;k++){
+    for(const s of SIGAT[node]||[]) if(s.dir===t.dir&&(s.kind==='main'||s.kind==='rep'||s.kind==='sbl')){const a=s.kind==='rep'?asp(SIG[s.rep]):s.a;return a==='Sz'||CAT(a)!=='stop'}
+    if(BOUND[node]) return true;
+    const nx=nextEdge(node,arr,t.dir); if(!nx) return false; arr=nx; node=exitNode(nx,t.dir);
+  }
+  return true;
+}
+function stepTrain(t,dt){
+  if(t.dwell!==null){
+    const c=t.p.calls[t.dwellSt], ready=T>=Math.max(c.t,t.dwell+t.p.dwellMin);
+    if(c.term){if(!t.termDone&&T>=t.dwell+60){t.termDone=1;t.p.state='odjechał';c.act=T;if(t.p.act==null)t.p.act=T;log(`${t.p.cat} ${t.p.nr} zakończył bieg – ${ST[t.dwellSt].name}, tor ${c.trkAct}`)}return}
+    if(!(ready&&exitFree(t))) return;
+    if(!t.departAt){t.departAt=T+10;radio('kp',t,`Pociąg nr ${t.p.nr} gotowy do odjazdu.`)}
+    if(T<t.departAt) return;
+    t.dwell=null;t.departAt=0;t.dn[t.dwellSt]=1;c.act=T;if(t.p.act==null)t.p.act=T;log(`${t.p.cat} ${t.p.nr} odjazd z peronu${ACT.length>1||ST[t.dwellSt].prz?' – '+ST[t.dwellSt].name:''}`);
+  }
+  if(t.ev&&!t.evDone) fireEvent(t);
+  const cons=lookAhead(t); let va=Math.min(t.limit,t.p.vmax)/3.6, stopNear=null;
+  if(t.blockedUntil>T) cons.push([0,0]);
+  for(const [vt,d,plat] of cons){let vc=Math.sqrt(vt*vt+2*.65*Math.max(0,d));if(vt===0&&d>3)vc=Math.max(vc,1.2);if(vt===0&&d<=1)vc=0;
+    if(vc<va)va=vc; if(plat&&d<6) stopNear=plat;}
+  if(t.v<va) t.v=Math.min(va,t.v+t.p.acc*dt); else t.v=Math.max(va,t.v-(t.blockedUntil>T?1.3:1.1)*dt);
+  const sc=cons.find(c=>c[3]&&c[1]<70);
+  if(sc&&t.v<.1){ if(t.waitSig!==sc[3]){t.waitSig=sc[3];t.waitT=T;t.waitSaid=0;t.waitN=0}
+    else if(!t.waitSaid&&T-t.waitT>60||t.waitSaid&&T-t.waitSaid>300&&(t.waitN||0)<3){t.waitSaid=T;t.waitN=(t.waitN||0)+1;radio('ms',t,`${callOf(t)}, maszynista pociągu ${t.p.nr}, stoję przed semaforem ${dn(sc[3])} na sygnale „Stój”.`)} }
+  else if(t.v>1) t.waitSig=null;
+  if(stopNear&&t.v<.3){const c=t.p.calls[stopNear],pr=ST[stopNear].prz;t.v=0;t.dwell=T;t.dwellSt=stopNear;c.arr=T;if(!pr)c.trkAct=trackOf(t);t.p.state='postój';
+    log(`${t.p.cat} ${t.p.nr} przyjazd na peron (${pr||ACT.length>1?ST[stopNear].name+(pr?'':', '):''}${pr?'':'tor '+trackOf(t)})`);if(!pr&&(t.ev==='zaslab'||t.ev==='drzwi'))fireEvent(t,1);return}
+  let ds=t.v*dt; if(ds<=0) return;
+  while(ds>0){
+    const ed=t.path[t.path.length-1], rem=L(ed)-t.head;
+    if(t.exiting){t.head+=ds;break}
+    if(ds<rem){t.head+=ds;break}
+    ds-=rem; t.head=L(ed); const node=exitNode(ed,t.dir);
+    for(const s of SIGAT[node]||[]) if(s.dir===t.dir&&(s.kind==='main'||s.kind==='sbl')){
+      if(s.a==='OFF') continue;
+      if(s.a==='Sz'){t.sz=true;t.limit=Math.min(40,t.p.vmax);delete SZ[s.id];log(`${t.p.cat} ${t.p.nr} minął semafor ${nm(s.id)} na sygnał zastępczy`);continue}
+      const c=CAT(s.a);
+      if(c==='stop'){log(`!!! ${t.p.cat} ${t.p.nr} minął semafor ${nm(s.id)} wskazujący „Stój” – hamowanie nagłe`,'w');t.v=0;t.spad=(t.spad||0)+1;cnt.spad++;radio('ms',t,`${callOf(t)}, maszynista pociągu ${t.p.nr} – minąłem semafor ${dn(s.id)} wskazujący „Stój”, hamowałem nagle, stoję za semaforem.`,1,1)}
+      else {t.limit={max:t.p.vmax,'100':100,'60':60,'40':40}[c];t.sz=false}
+      if(s.kind==='sbl'&&s.next&&SIG[s.next].kind==='main'&&!t.saidEntry&&SIG[s.next].a!=='Sz'&&CAT(SIG[s.next].a)==='stop'){t.saidEntry=1;
+        radio('ms',t,`${callOf(t)}, maszynista pociągu ${t.p.nr}, minąłem semafor ${dn(s.id)}, semafor wjazdowy ${dn(s.next)} wskazuje „Stój” – brak wjazdu.`)}
+    }
+    {const ps=PLAT[node],c=ps&&t.p.calls[ps];if(c&&!c.stop&&!c.act){c.act=T;if(t.p.act==null)t.p.act=T;if(!ST[ps].prz)c.trkAct=SECTRK[E[ed].sec]||''}}
+    if(BOUND[node]){const kx=lineOfSec(E[ed].sec);if(kx&&kx!==t.p.outL&&!t.badExit){t.badExit=1;log(`${t.p.cat} ${t.p.nr} wyprawiony na szlak ${LINES[kx].name} – planowo ${LINES[t.p.outL]?.name||'inny'}`,'w')}
+      t.exiting=true;t.head+=ds;break}
+    const swn=SWN[node];
+    if(t.sz&&swn&&!swn.moving&&ed!==swn.tip&&(swn.pos==='+'?swn.plus:swn.minus)!==ed){
+      swn.pos=ed===swn.plus?'+':'-';swn.damaged=1;swn.repairAt=T+1800;swn.sdSaid=0;cnt.rozp++;log(`!!! ROZPRUCIE zwrotnicy ${nm(swn.id)} przez pociąg ${t.p.nr}`,'w');
+      radio('ms',t,`${callOf(t)}, maszynista pociągu ${t.p.nr}, na rozjeździe ${dn(swn.id)} odczułem silne szarpnięcie – prawdopodobnie rozprucie zwrotnicy.`,1,1)}
+    const nx=t.sz?nextEdgeSz(node,ed,t.dir):nextEdge(node,ed,t.dir);
+    if(WKN[node]&&SW[WKN[node]].pos==='+'&&!t.derailed){const w=WKN[node];t.derailed=1;t.v=0;t.blockedUntil=T+4*3600;cnt.acc++;log(`!!! WYKOLEJENIE pociągu ${t.p.nr} na wykolejnicy ${nm(w)}`,'w');
+      radio('ms',t,`${ST[NST[node]].name}! Maszynista pociągu ${t.p.nr}: wykolejenie na wykolejnicy ${dn(w)}!`,1,1)}
+    if(nx&&isClosed(E[nx].sec)&&t.closedIn!==grpOf(E[nx].sec)){t.closedIn=grpOf(E[nx].sec);cnt.closed++;log(`!!! ${t.p.cat} ${t.p.nr} wjechał na zamknięty tor ${nm(t.closedIn)}`,'w');
+      const w=WORKS.find(w=>w.trk===t.closedIn&&w.started&&!w.done);
+      if(w) radio('sd',null,`${ST[TRACKS[t.closedIn].st].name}! Pociąg ${t.p.nr} wjeżdża na tor ${dn(t.closedIn)}, na torze pracują ludzie! Usuwamy się z toru.`,1,1)}
+    if(!nx){t.v=0;log(`${t.p.cat} ${t.p.nr} zatrzymany – brak drogi za węzłem (zwrotnica?)`,'w');break}
+    {const sO=E[ed].sec,sN=E[nx].sec,tk=SECTRK[sN];if(tk)t.lastTrk=tk;   // przejazd bez postoju przez tor bez peronu: czas = wyjazd ze stacji
+     if(!isLine(sO)&&isLine(sN)){const st=SECST[sO],c=st&&t.p.calls[st];if(c&&!c.act){c.act=T;if(t.p.act==null)t.p.act=T;c.trkAct=t.lastTrk||''}}}
+    t.path.push(nx);t.head=0;if(t.v===0)break;
+  }
+  if(t.exiting&&t.head-t.p.len>L(t.path[t.path.length-1])){t.gone=true;t.p.state='odjechał';log(`${t.p.cat} ${t.p.nr} zjechał ze szlaku`)}
+}
+function trackOf(t){const s=E[t.path[t.path.length-1]].sec;return SECTRK[s]||dn(s)}
+function computeOcc(){
+  for(const k in occ) delete occ[k]; for(const k in occE) delete occE[k];
+  for(const t of trains){
+    let i=t.path.length-1, need=t.p.len, pos=t.head;
+    if(pos>L(t.path[i])){need-=pos-L(t.path[i]);pos=L(t.path[i])}
+    let keep=i;
+    while(need>0&&i>=0){if(pos>0||i===t.path.length-1){occ[E[t.path[i]].sec]=t;occE[t.path[i]]=1;keep=i}need-=pos;i--;if(i>=0)pos=L(t.path[i])}
+    if(keep>0){t.path.splice(0,keep)}
+  }
+}
+
+/* ================= KROK SYMULACJI ================= */
+function step(dt){
+  T+=dt;
+  for(const k in SZ) if(T>SZ[k].until){delete SZ[k];log(`Sygnał zastępczy na ${k} zgasł (upłynął czas)`)}
+  works();incidents();dispatcher();
+  for(const x of Object.values(SW)) if(x.moving){x.moving-=dt;if(x.moving<=0){x.moving=0;x.pos=x.target;x.target=null}}
+  for(const p of plan) if(!p.train&&(p.state==='plan'||p.state==='czeka')&&T>=p.spawn) spawn(p);
+  for(const t of trains) stepTrain(t,dt);
+  for(let i=trains.length-1;i>=0;i--) if(trains[i].gone) trains.splice(i,1);
+  computeOcc();
+  for(const r of [...routes]){
+    if(r.cancel){r.cancel-=dt;if(r.cancel<=0){freeRoute(r);log(`Przebieg ${r.start} zwolniony po czasie`);continue}}
+    r.ready=Object.entries(r.req).every(([i,v])=>SW[i].pos===v&&!SW[i].moving)&&r.secs.every((k,j)=>!occ[k]||(r.type==='M'&&j===r.secs.length-1))&&!(SIG[r.dest]?.kind==='sbl'&&(LINES[SIG[r.dest].line].dir!==SIG[r.dest].dir||lineBlocked(SIG[r.dest].line)));
+    if(r.ready&&!r.dropped) r.wasReady=1;
+    if(!r.dropped&&r.wasReady&&occ[r.secs[0]]){r.dropped=1;if(routeFrom[r.start]===r)delete routeFrom[r.start]}
+    if(r.dropped){
+      for(const k of r.secs) if(occ[k]) r.seen[k]=1;
+      while(r.rel<r.secs.length&&r.seen[r.secs[r.rel]]&&!occ[r.secs[r.rel]]){const k=r.secs[r.rel];if(lockS[k]===r)delete lockS[k];r.rel++;
+        for(const id of Object.keys(r.req)){const x=SW[id];const onPath=swSecs(x).some(s=>r.secs.includes(s));if(onPath&&x.locks.includes(r)&&swSecs(x).every(s=>!r.secs.includes(s)||lockS[s]!==r))x.locks=x.locks.filter(q=>q!==r)}
+        for(const id of Object.keys(r.req)){const x=SW[id],q=PAIR[id]||FLANK[id];if(q&&x.locks.includes(r)&&!swSecs(x).some(s=>r.secs.includes(s))&&!SW[q].locks.includes(r))x.locks=x.locks.filter(z=>z!==r)}}
+      if(r.rel>=r.secs.length) freeRoute(r);
+    }
+  }
+  for(const s of Object.values(SIG)) s.a=asp(s);
+  for(const p of plan) if(p.train&&!p.train.gone&&!p.train.termDone){const t=p.train;if(t.dwell===null&&p.state!=='szlak'||p.state==='szlak'){const sec=E[t.path[t.path.length-1]].sec;p.state=isLine(sec)?(t.exiting?'odjeżdża':'szlak'):(t.dwell!==null?'postój':'w stacji')}}
+}
+
+/* ================= RADIOTELEFON ================= */
+const RADIO=[]; let radioDirty=1;
+const HOMEN={zb:'Zabierzów',mn:'Kraków Mydlniki',kl:'Kraków Lotnisko',lcs:'LCS Kraków Mydlniki'}[MODE], HOMES={zb:'Zb',mn:'Mn',kl:'KL',lcs:'LCS Mn'}[MODE];
+const WHO={ms:t=>`Maszynista ${t.p.cat} ${t.p.nr}`,kp:t=>`Kierownik poc. ${t.p.nr}`,sd:()=>'Służba drogowa',zb:()=>`${HOMES} – dyżurny ruchu`};
+function radio(role,t,text,ack,alarm){RADIO.unshift({id:mid++,T,role,who:WHO[role](t),text,ack:ack?0:null,alarm:!!alarm});if(RADIO.length>500)RADIO.pop();radioDirty=1}
+const SECST={}; for(const ed of Object.values(E)) if(!SECST[ed.sec]&&NST[ed.a]) SECST[ed.sec]=NST[ed.a];
+function stOfSec(sec,dir){const k=lineOfSec(sec);if(k){const s=LINES[k].sts;return dir==='E'?(s[1]||s[0]):(s[0]||s[1])}return SECST[sec]||MAIN}
+const callOf=t=>ST[stOfSec(E[t.path[t.path.length-1]].sec,t.dir)].name;   // do kogo maszynista się zgłasza
+const szlak=t=>{const k=lineOfSec(E[t.path[t.path.length-1]].sec);return k?LINES[k].name:''};
+const SWSEC=new Set(Object.values(SW).flatMap(x=>swSecs(x)));
+function fireEvent(t,atPlatform){
+  const e=t.ev, sec=E[t.path[t.path.length-1]].sec, onLine=isLine(sec), C=callOf(t);
+  if((e==='zaslab'||e==='drzwi')&&!atPlatform) return;
+  if((e==='osoby'||e==='zwierzyna')&&!(onLine&&T>=t.evAt)) return;
+  if(e==='uderzenie'&&!SWSEC.has(sec)) return;
+  t.evDone=1;
+  if(e==='osoby') radio('ms',t,`${C}, maszynista pociągu ${t.p.nr}: na szlaku ${szlak(t)} zauważyłem osoby postronne chodzące przy torze. Proszę o ostrzeżenie kolejnych pociągów.`,1);
+  if(e==='zwierzyna') radio('ms',t,`${C}, maszynista pociągu ${t.p.nr}: na szlaku ${szlak(t)} potrąciłem zwierzynę. Pojazd sprawny, kontynuuję jazdę.`,1);
+  if(e==='uderzenie'){const sw=Object.values(SW).find(x=>!x.wk&&swSecs(x).includes(sec));radio('ms',t,`${C}, maszynista pociągu ${t.p.nr}: przy przejeździe przez rozjazd ${sw?dn(sw.id):''} odczułem silne uderzenie pod pojazdem. Proszę o sprawdzenie rozjazdu przez służbę drogową.`,1)}
+  if(e==='zaslab'){t.p.dwellMin+=360;radio('kp',t,`${C}, kierownik pociągu ${t.p.nr}: pasażer zasłabł w pociągu, wezwane pogotowie. Postój przedłużony o około 6 minut.`,1)}
+  if(e==='drzwi'){t.p.dwellMin+=120;radio('ms',t,`${C}, maszynista pociągu ${t.p.nr}: usterka drzwi w drugim członie, usuwam. Postój przedłużony o około 2 minuty.`,1)}
+}
+// prace służby drogowej (zamknięcia torów) – scenariusz ćwiczeniowy
+const WORKS=[
+  ...(HAS.zb?[{trk:'3',req:'09:35',from:'10:25',to:'11:05',desc:'podbijanie toru'},{trk:'3b',req:'12:45',from:'13:10',to:'13:40',desc:'oczyszczanie toru i kozła oporowego'},{trk:'3',req:'14:55',from:'15:35',to:'16:15',desc:'wymiana podkładów przy rozjeździe 11'}]:[]),
+  ...(HAS.mn?[{trk:'m5a',req:'08:40',from:'09:20',to:'10:00',desc:'regulacja toru'},{trk:'m6',req:'13:30',from:'14:10',to:'14:50',desc:'wymiana szyn na przejeździe w torze'}]:[])
+].map(w=>({...w,rq:hm(w.req),f:hm(w.from),u:hm(w.to),S:ST[TRACKS[w.trk].st].name}));
+function works(){
+  for(const x of Object.values(SW)) if(x.damaged){const S=ST[NST[x.node]].name;
+    if(!x.sdSaid&&T>x.repairAt-1740){x.sdSaid=1;radio('sd',null,`${S}, służba drogowa: przyjęliśmy zgłoszenie rozprucia zwrotnicy ${dn(x.id)}, jedziemy na miejsce, naprawa potrwa około 30 minut.`)}
+    if(T>=x.repairAt&&!occ[E[x.tip].sec]){x.damaged=0;radio('sd',null,`${S}, służba drogowa: zwrotnica ${dn(x.id)} naprawiona i sprawdzona, zdatna do eksploatacji.`,1)}
+  }
+  for(const w of WORKS){const tr=dn(w.trk);
+    if(T>=w.rq&&!w.asked){w.asked=1;radio('sd',null,`${w.S}, służba drogowa. Prosimy o zamknięcie toru ${tr} w godzinach ${w.from}–${w.to} – ${w.desc}.`,1)}
+    if(T>=w.f&&!w.started){
+      const busy=TRACKS[w.trk].secs.some(s=>occ[s]);
+      if(CLOSED[w.trk]&&!busy){w.started=1;radio('sd',null,`${w.S}, służba drogowa: tor ${tr} zamknięty, schodzimy do toru i rozpoczynamy prace.`)}
+      else if(!w.nag||T-w.nag>300){w.nag=T;radio('sd',null,`${w.S}, służba drogowa: czekamy na zamknięcie toru ${tr}${busy?' – na torze stoi tabor':''}.`,1)}
+    }
+    if(w.started&&!w.done&&T>=w.u+(w.extra||0)){w.done=1;radio('sd',null,`${w.S}, służba drogowa: zakończyliśmy prace na torze ${tr}, ludzie i sprzęt usunięci z toru, tor zdatny do ruchu – można otworzyć.`,1)}
+  }
+}
+function firstSigAhead(t){
+  let ed=t.path[t.path.length-1], node=exitNode(ed,t.dir), arr=ed;
+  for(let k=0;k<30;k++){for(const s of SIGAT[node]||[]) if(s.dir===t.dir&&(s.kind==='main'||s.kind==='sbl'))return s.id;
+    if(BOUND[node]) return null;
+    const nx=nextEdge(node,arr,t.dir); if(!nx) return null; arr=nx; node=exitNode(nx,t.dir)}
+  return null;
+}
+function giveSz(id){
+  if(CL)return net('giveSz',[id]);if(!okSt(stOfId(id)))return say(FOREIGN,1);
+  const s=SIG[id];
+  if(CAT(s.a)!=='stop'&&s.a!=='Sz') return say(`Semafor ${nm(id)} wskazuje sygnał zezwalający – Sz niepotrzebny.`,1);
+  SZ[id]={until:T+90};cnt.sz++;log(`Sygnał zastępczy na semaforze ${nm(id)} (licznik Sz: ${cnt.sz})`,'w');say(`Podano sygnał zastępczy na semaforze ${nm(id)}.`);
+  const t=trains.find(t=>firstSigAhead(t)===id);
+  if(t){radio('zb',null,`Maszynista pociągu ${t.p.nr}, ${ST[NST[s.node]].name}, na semaforze ${dn(id)} podaję sygnał zastępczy.`);radio('ms',t,`${t.p.nr}, zrozumiałem, sygnał zastępczy na semaforze ${dn(id)}.`)}
+}
+function toggleTrack(g){
+  if(CL)return net('toggleTrack',[g]);if(!okSt(TRACKS[g].st))return say(FOREIGN,1);
+  if(!CLOSED[g]&&TRACKS[g].secs.some(k=>lockS[k])) return say(`Tor ${nm(g)} jest w ułożonym przebiegu – najpierw go zwolnij.`,1);
+  CLOSED[g]=!CLOSED[g];log(`ZT: tor ${nm(g)} ${CLOSED[g]?'zamknięty':'otwarty'}`);say(`Tor ${nm(g)} ${CLOSED[g]?'zamknięty':'otwarty'}.`);
+  const w=WORKS.find(w=>w.trk===g&&w.started&&!w.done);
+  if(!CLOSED[g]&&w) radio('sd',null,`${w.S}! Na torze ${dn(g)} wciąż trwają prace – nie otwierajcie toru!`,1,1);
+}
+const radioEl=document.getElementById('radio');
+function badges(){const r=RADIO.filter(m=>m.ack===0).length,d=DK.filter(m=>m.ack===0).length;document.getElementById('bdR').textContent=r||'';document.getElementById('bdD').textContent=d||''}
+function renderRadio(){badges();
+  radioEl.innerHTML=RADIO.map(m=>`<div class="m${m.alarm?' alarm':''}"><span class="tm">${fmt(m.T,1)}</span><span class="who r-${m.role}">${esc(m.who)}:</span> ${esc(m.text)}${m.ack===0?` <button data-ack="${m.id}">Przyjąłem</button>`:m.ack===1?' <span style="color:#7fe39a">✓</span>':''}</div>`).join('')||'<div class="m" style="color:#6b737c">Cisza na kanale.</div>';
+  radioDirty=0;
+}
+radioEl.addEventListener('click',ev=>{const b=ev.target.closest('[data-ack]');if(!b)return;if(CL)return net('ack',[+b.dataset.ack]);const m=RADIO.find(x=>x.id===+b.dataset.ack);if(m&&m.ack===0){m.ack=1;radio('zb',null,`${HOMEN} przyjął${m.role==='sd'?', służba drogowa':''}.`)}renderRadio()});
+
+/* ================= RYSOWANIE (styl pulpitu komputerowego R4) ================= */
+const svg=document.getElementById('desk'), NS='http://www.w3.org/2000/svg';
+const mk=(tag,at,par)=>{const el=document.createElementNS(NS,tag);for(const k in at)el.setAttribute(k,at[k]);(par||svg).appendChild(el);return el};
+const gStatic=mk('g',{}),gTrack=mk('g',{}),gHit=mk('g',{}),gLab=mk('g',{}),gSw=mk('g',{}),gSig=mk('g',{}),gUi=mk('g',{}),gTr=mk('g',{});
+// numer pociągu poza ekranem: dotknięcie przewija pulpit do pociągu
+gTr.addEventListener('pointerdown',ev=>{const x=+ev.target.getAttribute('data-x');if(!x)return;const sc=document.querySelector('.deskScroll');sc.scrollTo({left:(x-SCR.x)*zoom-sc.clientWidth/2,behavior:'smooth'})});
+const CF='#8c8c8c', CG='#33e633', CW='#e6e6e6', CR='#ff2a2a', CY='#ffff00', CC='#00e5ff';
+const txt=(x,y,t,o={},par=gStatic)=>{const e=mk('text',Object.assign({x,y,fill:'#9a9a9a','font-size':14,'text-anchor':'middle'},o),par);e.textContent=t;return e};
+// perony – kontury
+for(const [x,y,w,h,t] of PLATR){mk('rect',{x,y,width:w,height:h,fill:'none',stroke:'#bdbdbd','stroke-width':1.2},gStatic);if(t)txt(x+w/2,y+h/2+4,t,{'font-size':h<20?10:11,fill:'#777'})}
+for(const [x1,y1,x2,y2,o] of PLATP){const l=Math.hypot(x2-x1,y2-y1),ux=(x2-x1)/l,uy=(y2-y1)/l,nx=uy,ny=-ux,P=(x,y,k)=>`${x+nx*k},${y+ny*k}`;
+  mk('polygon',{points:[P(x1,y1,o),P(x2,y2,o),P(x2,y2,o+7),P(x1,y1,o+7)].join(' '),fill:'none',stroke:'#bdbdbd','stroke-width':1.2},gStatic)}
+// sąsiednie posterunki, opisy
+for(const [x,y,t,a] of TXT) txt(x,y,t,{'text-anchor':a,fill:'#a0a0a0','font-size':/^p\.o\./.test(t)?11:15});
+// kozły oporowe
+for(const b of Object.keys(BUF)){const p=N[b],w=N[b].east.length>0;mk('path',{d:w?`M${p.x+7} ${p.y-7}h-7v14h7`:`M${p.x-7} ${p.y-7}h7v14h-7`,stroke:'#bdbdbd','stroke-width':1.6,fill:'none'},gStatic)}
+// komputer zależnościowy (ozdobnik stanu)
+if(HAS.zb){mk('rect',{x:300,y:296,width:230,height:24,fill:'none',stroke:'#777'},gStatic);txt(415,312,'KOMPUTER ZALEŻNOŚCIOWY',{'font-size':11,fill:'#999'});
+ mk('rect',{x:330,y:320,width:170,height:30,fill:'none',stroke:'#777'},gStatic);txt(380,341,'1',{fill:'#3f3','font-size':17});txt(450,341,'2',{fill:'#3f3','font-size':17});}
+// tory
+const edgeEl={};
+for(const ed of Object.values(E)){if(ed.hid)continue;edgeEl[ed.id]=mk('line',{'stroke-width':3.2,'stroke-linecap':'butt'},gTrack);
+  const h=mk('line',{x1:N[ed.a].x,y1:N[ed.a].y,x2:N[ed.b].x,y2:N[ed.b].y,stroke:'transparent','stroke-width':16,'pointer-events':'stroke'},gHit);
+  h.addEventListener('click',()=>{if(cmd!=='ZT')return;const g=grpOf(ed.sec);if(!g)return say('Zamykać można tylko tory stacyjne (nie rozjazdy ani szlaki).',1);toggleTrack(g);draw()})}
+function trimPts(ed){
+  let a=N[ed.a],b=N[ed.b],x1=a.x,y1=a.y,x2=b.x,y2=b.y;const len=Math.hypot(x2-x1,y2-y1),ux=(x2-x1)/len,uy=(y2-y1)/len;
+  let ta=3,tb=3; const sa=SWN[ed.a],sb=SWN[ed.b];
+  if(sa){ta=ed.id===sa.tip?1:((sa.moving||(sa.pos==='+'?sa.plus:sa.minus)!==ed.id)?12:1)}
+  if(sb){tb=ed.id===sb.tip?1:((sb.moving||(sb.pos==='+'?sb.plus:sb.minus)!==ed.id)?12:1)}
+  return [x1+ux*ta,y1+uy*ta,x2-ux*tb,y2-uy*tb];
+}
+// numery torów w przerwie linii
+const tnum=(x,y,t)=>{const w=Math.max(26,t.length*9+8);mk('rect',{x:x-w/2,y:y-8,width:w,height:16,fill:'#000'},gLab);txt(x,y+5,t,{'font-size':13,fill:'#a8a8a8'},gLab)};
+TNUM.forEach(a=>tnum(...a));
+// etykiety „tor zamknięty”
+const closedEl=[];
+const clLab=(k,x,y,line)=>{const gg=mk('g',{},gLab);mk('rect',{x:x-44,y:y-9,width:88,height:18,fill:'#ff9a1f',stroke:'#000'},gg);txt(x,y+5,'tor zamknięty',{'font-size':12,fill:'#000'},gg);closedEl.push({k,line,el:gg})};
+for(const [g,o] of Object.entries(TRACKS)) clLab(g,o.cl[0],o.cl[1],0);
+for(const [k,L] of Object.entries(LINES)) for(const [x,y] of L.cl) clLab(k,x,y,1);
+// zwrotnice – numery
+const swEl={};
+for(const x of Object.values(SW)){if(x.wk)continue;const p=N[x.node];const g=mk('g',{style:'cursor:pointer'},gSw);
+  mk('rect',MOB?{x:p.x-24,y:p.y+(x.lab<0?-40:4),width:48,height:36,fill:'transparent'}:{x:p.x-16,y:p.y+(x.lab<0?-30:8),width:32,height:22,fill:'transparent'},g);
+  swEl[x.id]=txt(p.x+(x.lx||0),p.y+(x.lab<0?-12:24),dn(x.id),{'font-size':13},g);
+  g.addEventListener('click',()=>clickSw(x.id))}
+// wykolejnice – urządzenie (ZW Wk1)
+const wkEl={};
+for(const w of WK){const id=w.id,p=N[SW[id].node],g=mk('g',{style:'cursor:pointer'},gSw);
+  mk('rect',{x:p.x-14,y:p.y-18,width:50,height:58,fill:'transparent'},g);
+  const bar=mk('line',{x1:p.x,x2:p.x,y1:p.y-9,y2:p.y+9,'stroke-width':4},g);
+  txt(p.x+4,p.y+23,dn(id),{'font-size':12,fill:'#bdbdbd','text-anchor':'start'},g);const st=txt(p.x+4,p.y+35,'',{'font-size':10,'text-anchor':'start'},g);
+  wkEl[id]={bar,st,y:p.y};mk('title',{},g).textContent=`Wykolejnica ${dn(id)} – polecenie ZW (zał. / zdj.)`;
+  g.addEventListener('click',()=>{if(cmd==='ZW')throwSwitch(id);else say(`Wykolejnicę zakładasz/zdejmujesz poleceniem ZW (albo „ZW ${dn(id)}”).`,1);draw()})}
+// semafory: grot + szewron (semafor), szewron (tarcza, powtarzacz, SBL)
+const sigEl={};
+const chev=(cx,cy,f,h,par,w=2)=>mk('path',{d:`M${cx-f*h*.6} ${cy-h}L${cx+f*h*.6} ${cy}L${cx-f*h*.6} ${cy+h}`,fill:'none','stroke-width':w,'stroke-linejoin':'miter'},par);
+const tri=(cx,cy,f,h,par)=>mk('path',{d:`M${cx-f*h*.9} ${cy-h}L${cx+f*h*.7} ${cy}L${cx-f*h*.9} ${cy+h}Z`},par);
+for(const s of Object.values(SIG)){
+  if(s.hid) continue;
+  const p=N[s.node], f=s.dir==='E'?1:-1, y=p.y, up=s.dir==='W';
+  const g=mk('g',{style:'cursor:pointer'},gSig);
+  if(s.kind==='w5'){ // „bochenek” nad torem jak na pulpitach komputerowych
+    mk('rect',{x:p.x-20,y:y-34,width:40,height:40,fill:'transparent'},g);
+    const bx=mk('path',{d:`M${p.x-9} ${y-5}A9 8 0 0 1 ${p.x+9} ${y-5}Z`,fill:'#000','stroke-width':1.6},g);
+    txt(p.x,y-17,'W5',{'font-size':11,fill:CC},g);
+    sigEl[s.id]={ring:bx,w5:1};mk('title',{},g).textContent=`Wskaźnik W5 – granica przetaczania (${dn(s.id)})`;
+    g.addEventListener('click',()=>clickSig(s.id));continue}
+  const bx=p.x-f*8;
+  mk('rect',MOB?{x:Math.min(bx-f*30,bx+f*16)-4,y:y-22,width:54,height:44,fill:'transparent'}:{x:Math.min(bx-f*24,bx+f*10)-2,y:y-14,width:38,height:28,fill:'transparent'},g);
+  let a1=null,a2=null;
+  if(s.kind==='main'){mk('rect',{x:Math.min(bx-f*22,bx+f*7)-1,y:y-9,width:31,height:18,fill:'#000'},g);a2=chev(bx-f*12,y,f,7,g,2.2);a1=tri(bx,y,f,8,g)}
+  else {const h=s.kind==='tm'?7:s.kind==='rep'?6:5;mk('rect',{x:bx-h,y:y-h-1,width:2*h,height:2*h+2,fill:'#000'},g);a2=chev(bx,y,f,h,g,s.kind==='tm'?2.2:1.8)}
+  const ly=up?y-14:y+24, col=s.kind==='main'?CY:s.kind==='tm'?CC:s.kind==='rep'?CY:'#9a9a9a';
+  const t1=txt(bx-(s.kind==='main'?f*6:0),ly,dn(s.id),{'font-size':s.kind==='main'?15:s.kind==='sbl'?11:12,fill:col},g);
+  const t2=txt(bx,up?ly-14:ly+13,'',{'font-size':11,fill:'#7fe39a'},g);
+  const ring=mk('rect',{x:Math.min(bx-f*22,bx+f*9)-3,y:y-12,width:36,height:24,fill:'none',stroke:'none','stroke-width':1.5},g);
+  sigEl[s.id]={a1,a2,t1,t2,ring};
+  mk('title',{},g).textContent={main:'Semafor',tm:'Tarcza manewrowa',rep:'Powtarzacz semafora',sbl:'Semafor SBL'}[s.kind]+' '+dn(s.id)+(s.caps?' ('+s.caps+')':'');
+  g.addEventListener('click',()=>clickSig(s.id));
+}
+// kierunek blokady – żółte strzałki przy wjeździe
+for(const d of LDIR){const {k,x,y,lab}=d,g=mk('g',{style:'cursor:pointer'},gUi);
+  mk('rect',{x:x-28,y:y-12,width:56,height:24,fill:'#000'},g);
+  if(MOB) mk('rect',{x:x-34,y:y-26,width:68,height:44,fill:'transparent'},g);
+  d.el=mk('path',{fill:CY},g);if(d.lp==='l'){mk('rect',{x:x-34-lab.length*8,y:y-8,width:lab.length*8+4,height:16,fill:'#000'},g);txt(x-32,y+5,lab,{'font-size':12,fill:'#bdbdbd','text-anchor':'end'},g)}else txt(x,y-15,lab,{'font-size':12,fill:'#bdbdbd'},g);
+  mk('title',{},g).textContent=LINES[k].name;
+  g.addEventListener('click',()=>{clickLine(k);draw()})}
+function exitDest(start,k){const d=SIG[start]?.dir;return Object.values(SIG).find(s=>s.kind==='sbl'&&s.line===k&&s.dir===d)}
+function clickLine(k){
+  if(cmd==='ZK') return changeDir(k);
+  if((cmd==='PP')&&sel){const st=sel;sel=null;
+    if(!exitDest(st,k)) return say(`Semafor ${nm(st)} nie prowadzi w stronę szlaku ${lineLab(k)}.`,1);
+    return routeTo(st,{line:k},'P')}
+  if(cmd==='PP') return say('Wyjazd: najpierw kliknij semafor wyjazdowy, potem strzałkę szlaku. Zmiana kierunku blokady – polecenie ZK.',1);
+  say('Aby zmienić kierunek blokady, wybierz polecenie ZK.',1);
+}
+const arrowPath=(x,y,f)=>`M${x-f*14} ${y-3}h${f*14}v-6l${f*12} 9l${-f*12} 9v-6h${-f*14}Z`;
+// miejsca na numery pociągów: dla każdego odcinka i każdego ekranu (wspólny odstęp SBL ma numer na obu ekranach)
+const SECPOS={};
+{const best={};for(const ed of Object.values(E)){if(ed.hid)continue;const a=N[ed.a],b=N[ed.b],l=Math.hypot(b.x-a.x,b.y-a.y),mx=(a.x+b.x)/2;
+  const sc=SCREENS.find(s=>mx>=s.x&&mx<=s.x+s.w);if(!sc)continue;const key=ed.sec+'|'+sc.st;
+  if(!best[key]||l>best[key].l)best[key]={l,x:mx,y:(a.y+b.y)/2,sec:ed.sec,st:sc.st}}
+ for(const o of Object.values(best)){const ov=SECPOSO[o.sec];(SECPOS[o.sec]=SECPOS[o.sec]||[]).push(ov&&SCREENS.find(s=>s.st===o.st&&ov.x>=s.x&&ov.x<=s.x+s.w)?ov:{x:Math.round(o.x),y:Math.round(o.y)})}}
+function edgeColor(ed){
+  if(CL){const c=CLE[ed.id];return c==='r'?CR:c==='g'||c==='c'?CG:c==='w'?CW:CF}
+  const k=ed.sec,o=occ[k],r=lockS[k];
+  if(o&&occE[ed.id]) return CR;   // na czerwono tylko tory faktycznie zajęte przez pociąg
+  if(r&&r.edges.includes(ed.id)) return r.type==='P'?CG:CW;   // świeci tylko droga przebiegu, nie drugie ramię rozjazdu w tym samym odcinku
+  return CF;
+}
+function sigCol(s){const a=s.a;
+  if(s.kind==='main'){if(a==='Sz')return 'SZ';if(a==='Ms2')return 'MS2';if(CAT(a)!=='stop')return CG;
+    const back=N[s.node][s.dir==='E'?'west':'east'][0];return back&&occ[E[back].sec]?CR:CF}
+  if(s.kind==='tm') return a==='Ms2'?CW:CF;
+  if(s.kind==='rep') return a==='Sp1'?CF:CG;
+  if(a==='OFF') return '#3a3a3a'; return a==='S1'?CR:CG;
+}
+function draw(){
+  document.getElementById('clock').textContent=fmt(T,1);document.getElementById('szc').textContent=cnt.sz;if(radioDirty)renderRadio();if(dkDirty)renderDk();svg.style.cursor=cmd==='ZT'?'crosshair':'';
+  const blink=Math.floor(performance.now()/400)%2;
+  for(const ed of Object.values(E)){const el=edgeEl[ed.id];if(!el)continue;const [x1,y1,x2,y2]=trimPts(ed);el.setAttribute('x1',x1);el.setAttribute('y1',y1);el.setAttribute('x2',x2);el.setAttribute('y2',y2);
+    let c=edgeColor(ed); const r=lockS[ed.sec]; if(r&&r.cancel&&blink&&r.edges.includes(ed.id))c='#145214';
+    if((SWN[ed.a]?.moving||SWN[ed.b]?.moving)&&blink&&!occE[ed.id])c=CY;
+    el.setAttribute('stroke',c)}
+  for(const c of closedEl) c.el.style.display=(c.line?LINES[c.k].closed:CLOSED[c.k])?'':'none';
+  for(const [id,w] of Object.entries(wkEl)){const x=SW[id],c=x.moving?(blink?CY:'#555'):x.pos==='+'?CW:CG;w.bar.setAttribute('stroke',c);w.bar.setAttribute('y1',x.pos==='+'||x.moving?w.y-9:w.y-15);w.bar.setAttribute('y2',x.pos==='+'||x.moving?w.y+9:w.y-5);w.st.textContent=x.moving?'':x.pos==='+'?'zał.':'zdj.';w.st.setAttribute('fill',c)}
+  for(const x of Object.values(SW)){if(x.wk)continue;const el=swEl[x.id];el.setAttribute('fill',x.damaged?(blink?CR:'#601010'):x.moving?(blink?CY:'#555'):'#9a9a9a')}
+  for(const s of Object.values(SIG)){const el=sigEl[s.id];if(!el)continue;if(el.w5){el.ring.setAttribute('stroke',sel===s.id?CY:'#bdbdbd');continue}const c=sigCol(s);
+    if(s.kind==='main'){const fill=c==='SZ'?(blink?'#fff':CF):c==='MS2'?CF:c;el.a1.setAttribute('fill',fill);el.a1.setAttribute('stroke',fill);el.a2.setAttribute('stroke',c==='MS2'?CW:c==='SZ'?CF:c)}
+    else el.a2.setAttribute('stroke',c);
+    el.t2.textContent=showAsp&&s.a!=='OFF'&&!(s.kind==='tm'&&s.a==='Ms1')?s.a:'';el.t2.setAttribute('fill',s.a==='S1'?'#ff7a72':s.a==='Sz'?'#fff':s.a.startsWith('Ms')?'#c9d4ff':'#7fe39a');
+    el.ring.setAttribute('stroke',sel===s.id?CY:'none')}
+  for(const d of LDIR) d.el.setAttribute('d',arrowPath(d.x,d.y,LINES[d.k].dir==='E'?1:-1));
+  // pociągi
+  gTr.innerHTML='';
+  const used={}, sc=document.querySelector('.deskScroll'), vx0=SCR.x+sc.scrollLeft/zoom, vx1=SCR.x+(sc.scrollLeft+sc.clientWidth)/zoom;
+  const FS=MOB?19:13, H=MOB?26:16;
+  for(const t of trains){const he=E[t.path[t.path.length-1]],sec=he.sec;let sp=(SECPOS[sec]||[]).find(q=>q.x>=SCR.x&&q.x<=SCR.x+SCR.w);
+    if(SWSEC.has(sec)&&!he.hid){const a=N[he.a],b=N[he.b],mx=(a.x+b.x)/2;if(mx>=SCR.x&&mx<=SCR.x+SCR.w)sp={x:Math.round(mx),y:Math.round((a.y+b.y)/2)}} // w rozjazdach numer na gałęzi, którą jedzie pociąg
+    if(!sp)continue;
+    const n=used[sec]=(used[sec]||0)+1;
+    const lab=(t.dir==='W'?'◂':'')+t.p.nr+(t.dir==='E'?'▸':''), w=t.p.nr.length*FS*.62+FS*1.6, y=sp.y+(n-1)*(H+2);
+    let x0=sp.x-w/2, pin=0;
+    if(x0<vx0+2){x0=vx0+4;pin=-1} else if(x0+w>vx1-2){x0=vx1-w-4;pin=1}
+    const col=FR(t.p.cat)?'#e08a3c':/IC|EC|TLK/.test(t.p.cat)?'#ffd21f':'#5fb0e0';
+    const r=mk('rect',{x:x0,y:y-H/2,width:w,height:H,fill:'#000',stroke:col,'stroke-width':pin?2:1.2,'stroke-dasharray':pin?'5 3':'none','data-x':sp.x,style:'cursor:pointer'},gTr);
+    const tx=txt(x0+w/2,y+FS*.36,pin<0?'◀'+t.p.nr:pin>0?t.p.nr+'▶':lab,{'font-size':FS,fill:'#fff','data-x':sp.x,style:'cursor:pointer'},gTr);
+    if(showAsp) txt(x0+w/2,y+(t.dir==='E'?22:-12),Math.round(t.v*3.6)+' km/h',{'font-size':11,fill:'#9fb3c8'},gTr);}
+}
+
+/* ================= INTERAKCJA ================= */
+function clickSig(id){
+  if(SIG[id].kind==='w5'&&!(cmd==='PM'&&sel)){return say('W5 to granica przetaczania – wskaż ją jako cel przebiegu manewrowego (PM: najpierw tarcza/semafor).',1)}
+  if(cmd==='SZ'){const s=SIG[id];if(s.kind!=='main')return say('Sygnał zastępczy podaje się tylko na semaforach (nie na tarczach Tm, powtarzaczach ani SBL).',1);
+    const m=document.getElementById('msg');clearTimeout(sayTm);m.className='msg err show';m.innerHTML=`Podać sygnał zastępczy na semaforze <b>${nm(id)}</b>? Upewnij się co do drogi jazdy. <button id="szY" style="min-height:28px;padding:2px 10px">Potwierdzam</button> <button id="szN" style="min-height:28px;padding:2px 10px">Anuluj</button>`;
+    document.getElementById('szY').onclick=()=>{giveSz(id);draw()};document.getElementById('szN').onclick=()=>say('Anulowano.');return}
+  if(cmd==='ZP'){cancelRoute(id);return draw()}
+  if(cmd==='PP'||cmd==='PM'){
+    if(!sel){sel=id;say(`${cmd}: semafor początkowy ${nm(id)}. Kliknij semafor docelowy${cmd==='PP'?' albo – dla wyjazdu – żółtą strzałkę szlaku':''}.`)}
+    else if(sel===id){sel=null;say('Anulowano wybór.')}
+    else{routeTo(sel,id,cmd==='PP'?'P':'M');sel=null}
+    return draw();
+  }
+  say('Wybierz polecenie PP, PM, ZP lub Sz.',1);
+}
+function clickSw(id){if(cmd==='ZW')throwSwitch(id);else if((cmd==='PM')&&sel){say('W PM wskaż semafor/tarczę docelową lub kozioł.',1)}else say('Aby przestawić zwrotnicę, wybierz polecenie ZW.',1);draw()}
+// kozły jako cel manewrów
+Object.keys(BUF).forEach(b=>{const p=N[b];const r=mk('rect',{x:p.x-12,y:p.y-12,width:24,height:24,fill:'transparent',style:'cursor:pointer'},gUi);
+  r.addEventListener('click',()=>{if(cmd==='PM'&&sel){setRoute(sel,b,'M');sel=null}else say('Kozioł oporowy – cel przebiegu manewrowego (PM).');draw()})});
+document.querySelectorAll('[data-cmd]').forEach(b=>b.addEventListener('click',()=>{cmd=b.dataset.cmd;sel=null;
+  document.querySelectorAll('[data-cmd]').forEach(x=>x.classList.toggle('on',x===b));
+  say({PP:'PP: kliknij semafor początkowy, potem docelowy (wyjazd: strzałkę szlaku).',PM:'PM: kliknij tarczę/semafor z „m”, potem cel.',ZP:'ZP: kliknij semafor, od którego przebieg zwolnić.',ZW:'ZW: kliknij numer zwrotnicy.',ZK:'ZK: kliknij strzałkę kierunku na szlaku.',SZ:'Sz: kliknij semafor, na którym podać sygnał zastępczy.',ZT:'ZT: kliknij tor stacyjny, aby go zamknąć lub otworzyć.'}[cmd]);draw()}));
+document.getElementById('bEsc').addEventListener('click',()=>{sel=null;say('Anulowano wybór.');draw()});
+document.addEventListener('keydown',ev=>{if(ev.key==='Escape'){sel=null;say('Anulowano wybór.');draw()}});
+document.querySelectorAll('[data-sp]').forEach(b=>b.addEventListener('click',()=>{if(CL)return;speed=+b.dataset.sp;document.querySelectorAll('[data-sp]').forEach(x=>x.classList.toggle('on',x===b))}));
+const bPlay=document.getElementById('bPlay');bPlay.addEventListener('click',()=>{if(CL)return;run=!run;bPlay.textContent=run?'❚❚ Pauza':'▶ Start';bPlay.classList.toggle('on',run)});
+if(MOB)zoom=Math.max(.55,Math.min(1,(innerWidth-4)/SCR.w));
+const setZoom=()=>{svg.setAttribute('viewBox',`${SCR.x} ${SCR.y} ${SCR.w} ${SCR.h}`);svg.style.width=Math.round(SCR.w*zoom)+'px'};setZoom();
+document.getElementById('bFit').addEventListener('click',()=>{zoom=Math.max(.25,(document.querySelector('.deskScroll').clientWidth-2)/SCR.w);setZoom()});
+// ekrany (LCS): przełączanie widoku stacji
+function setScreen(st){const n=SCREENS.find(x=>x.st===st);if(!n||n===SCR)return;const sc=document.querySelector('.deskScroll'),fr=sc.scrollLeft/Math.max(1,SCR.w*zoom);
+  SCR=n;sel=null;setZoom();sc.scrollLeft=fr*SCR.w*zoom;hdr();draw();if(typeof ttHead==='function'){ttHead();TTSCROLL=1;renderTT()}}
+function hdr(){document.getElementById('stName').textContent=SCR.name;document.getElementById('stLg').textContent=CL?'Gość: '+MP.guest.map(x=>ST[x].short).join(', '):'Zalogowany: '+HOMES;document.getElementById('stMd').textContent=LCS?'LCS – ekran '+ST[SCR.st].short:'MIEJSCOWY';
+  svg.setAttribute('aria-label','Pulpit stacji '+ST[SCR.st].name);document.querySelectorAll('#scrTabs [data-scr]').forEach(b=>b.classList.toggle('on',b.dataset.scr===SCR.st))}
+{const tb=document.getElementById('scrTabs');if(SCREENS.length>1){tb.hidden=false;tb.innerHTML=SCREENS.map(x=>`<button data-scr="${x.st}">${ST[x.st].name}</button>`).join('');
+  tb.addEventListener('click',ev=>{const b=ev.target.closest('[data-scr]');if(b)setScreen(b.dataset.scr)});
+  document.addEventListener('keydown',ev=>{if(ev.target.tagName==='INPUT')return;const fi=['F1','F2','F3'].indexOf(ev.key);if(fi>=0&&SCREENS[fi]){ev.preventDefault();setScreen(SCREENS[fi].st)}})}
+ hdr();document.title=(LCS?'LCS Kraków Mydlniki':'Nastawnia '+ST[MODE].name)+' – symulator'}
+document.getElementById('bFull').addEventListener('click',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else{await document.documentElement.requestFullscreen({navigationUI:'hide'});try{await screen.orientation.lock('landscape')}catch(e){}}}catch(e){say('Pełny ekran niedostępny w tym widoku – zainstaluj aplikację na ekranie głównym.',1)}});
+document.getElementById('tabs').addEventListener('click',ev=>{const b=ev.target.closest('[data-pane]');if(!b)return;const p=b.dataset.pane;
+  document.body.dataset.pane=(document.body.dataset.pane===p&&p!=='desk')?'desk':p;
+  document.querySelectorAll('#tabs [data-pane]').forEach(x=>x.classList.toggle('on',x.dataset.pane===document.body.dataset.pane));
+  if(p==='pTT'){TTSCROLL=1;renderTT()}});
+if('serviceWorker' in navigator&&location.protocol==='https:'&&!/claude\.ai|claudeusercontent/.test(location.host))navigator.serviceWorker.register('sw.js').catch(()=>{});
+document.getElementById('zIn').addEventListener('click',()=>{zoom=Math.min(1.4,zoom+.1);setZoom()});
+document.getElementById('zOut').addEventListener('click',()=>{zoom=Math.max(.4,zoom-.1);setZoom()});
+document.getElementById('bNew').addEventListener('click',()=>location.reload());
+function execCmd(str){
+  const tk=str.trim().split(/\s+/).filter(Boolean); if(!tk.length) return;
+  const up=x=>String(x).toUpperCase();
+  // nazwy jak na pulpicie; w LCS najpierw szukam na bieżącym ekranie (można też pisać „Zb:A”, „Mn:A”)
+  const pick=(keys,x,name)=>{let st=null,X=up(x);const m=X.match(/^(ZB|MN|KL)[:.](.+)$/);if(m){st=m[1].toLowerCase();X=m[2]}
+    const c=keys.filter(k=>up(name(k))===X&&(!st||stOfId(k)===st));return c.find(k=>stOfId(k)===SCR.st)||c[0]||null};
+  const sid=x=>pick(Object.keys(SIG).filter(k=>!SIG[k].hid),x,dn)||pick(Object.keys(BUF),x,b=>'K'+BUF[b])||pick(Object.keys(BUF),x,b=>BUF[b]);
+  const LKM={};for(const d of LDIR) LKM[up(d.lab)]=d.k;
+  let c=up(tk[0]), a=tk.slice(1);
+  if(!['PP','PM','ZP','ZW','ZK','SZ','ZT'].includes(c)){c='PP';a=tk}
+  const need=n=>{if(a.length<n){say(`Polecenie ${c}: za mało parametrów.`,1);return false}return true};
+  const labs=[...new Set(LDIR.map(d=>d.lab))].join(', ');
+  if(c==='PP'||c==='PM'){if(!need(2))return;
+    const pts=a.map(x=>LKM[up(x)]?{line:LKM[up(x)]}:sid(x));
+    const bad=a.find((x,i)=>!pts[i]); if(bad) return say(`Nie ma semafora ani szlaku „${bad}”.`,1);
+    if(pts.slice(0,-1).some(p=>p.line)) return say(`Szlak (${labs}) może być tylko ostatnim punktem.`,1);
+    if(c==='PM'){if(pts.length>2||pts[1].line)return say('Przebieg manewrowy: podaj początek i cel.',1);routeTo(pts[0],pts[1],'M')}
+    else if(pts.length===2) routeTo(pts[0],pts[1],'P');
+    else{let segs=[];for(let i=0;i<pts.length-1;i++){const sg=planChain(pts[i],pts[i+1]);if(!sg)return say(`Brak drogi ${nm(pts[i])} → ${pts[i+1].line?lineLab(pts[i+1].line):lab(pts[i+1])}.`,1);segs=segs.concat(sg)}
+      applyChain(segs,a.join(' → '))}
+  }
+  else if(c==='ZP'){if(!need(1))return;const s1=sid(a[0]);if(!s1||!SIG[s1])return say(`Nie ma semafora ${a[0]}.`,1);cancelRoute(s1)}
+  else if(c==='ZW'){if(!need(1))return;const w=pick(Object.keys(SW),a[0],dn);if(!w)return say(`Nie ma zwrotnicy ${a[0]}.`,1);throwSwitch(w)}
+  else if(c==='SZ'){if(!need(1))return;const s1=sid(a[0]);if(!s1||SIG[s1]?.kind!=='main')return say('Sygnał zastępczy tylko na semaforze.',1);giveSz(s1)}
+  else if(c==='ZT'){if(!need(1))return;const g=pick(Object.keys(TRACKS),a[0],dn);if(!g)return say(`Tory do zamknięcia: ${Object.keys(TRACKS).filter(k=>TRACKS[k].st===SCR.st).map(dn).join(', ')}.`,1);toggleTrack(g)}
+  else if(c==='ZK'){if(!need(1))return;const k=LKM[up(a[0])];if(!k)return say(`Szlaki: ${labs}.`,1);changeDir(k)}
+  draw();
+}
+const cmdIn=document.getElementById('cmdIn');
+document.getElementById('bExec').addEventListener('click',()=>{execCmd(cmdIn.value);cmdIn.value='';cmdIn.focus()});
+cmdIn.addEventListener('keydown',ev=>{if(ev.key==='Enter'){execCmd(cmdIn.value);cmdIn.value=''}});
+document.getElementById('bAlarm').addEventListener('click',()=>{if(CL)return net('ackall',[]);let n=0;for(const m of RADIO)if(m.ack===0){m.ack=1;n++}for(const m of DK)if(m.ack===0){m.ack=1;n++}
+  if(n){radio('zb',null,`${HOMEN} przyjął.`);dkDirty=1}say(n?`Potwierdzono meldunki: ${n}.`:'Brak meldunków do potwierdzenia.')});
+
+document.getElementById('cAsp').addEventListener('change',e=>{showAsp=e.target.checked;draw()});
+
+/* ================= TABELA I DZIENNIK ================= */
+const logEl=document.getElementById('log');
+function log(t,c){const d=document.createElement('div');d.textContent=fmt(T,1)+'  '+t;if(MP.on&&!CL)MP.logQ.push([d.textContent,c||'']);if(c)d.className=c;logEl.prepend(d);while(logEl.children.length>300)logEl.lastChild.remove()}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let lastTT=0;
+document.getElementById('ttb').addEventListener('click',ev=>{const b=ev.target.closest('.trk');if(!b)return;if(CL)return say('Tor planowy zmienia prowadzący grę.',1);const c=plan[+b.dataset.i].calls[b.dataset.st];if(!c||c.trkAct)return;
+  const L=TRKS[b.dataset.st];c.trk=L[(L.indexOf(c.trk)+1)%L.length];renderTT()});
+let TTSCROLL=1;const ttSt=()=>STS.includes(SCR.st)?SCR.st:STS[0];
+function ttHead(){const S1=[ttSt()],pf=STS.length>1;document.getElementById('ttTitle').textContent=`Rozkład jazdy – ${ST[S1[0]].name} – dyżur 07.12.2026, ${String(H0).padStart(2,'0')}:00–18:00`;document.getElementById('tth').innerHTML=`<tr><th>Pociąg</th><th>Relacja</th><th>Kier.</th>${S1.map(k=>`<th>${pf?ST[k].short+' ':''}przyj.</th><th>${pf?ST[k].short+' ':''}odj.</th><th title="rzeczywisty przyjazd / odjazd">${pf?ST[k].short+' ':''}rzecz.</th><th title="Kliknij, aby zmienić tor planowy">${pf?ST[k].short+' ':''}tor plan.</th><th>${pf?ST[k].short+' ':''}tor rzecz.</th>`).join('')}<th>Opóźn.</th><th>Stan</th></tr>`}
+ttHead();
+function renderTT(){
+  const st=ttSt();
+  const dlOf=p=>{let d=null;for(const k of p.order){const c=p.calls[k];if(c.act!=null)d=(c.act-c.t)/60}return d!=null?d:p.skipped?0:p.pred!=null?p.pred:(!p.train&&T>p.t+59?(T-p.t)/60:0)};
+  const key=i=>{const p=plan[i],c=p.calls[st];if(p.skipped)return c.t;if(c.act!=null)return c.act;if(c.arr!=null)return Math.max(c.arr,c.t);return c.t+Math.max(0,dlOf(p))*60};   // kolejność wg czasu rzeczywistego / prognozy
+  const K={};const idx=plan.map((p,i)=>i).filter(i=>plan[i].calls[st]);idx.forEach(i=>K[i]=key(i));idx.sort((a,b)=>K[a]-K[b]||plan[a].calls[st].t-plan[b].calls[st].t);
+  const rows=idx.map(i=>{const p=plan[i];const fast=/IC|EC|TLK/.test(p.cat)&&!FR(p.cat);
+    let dl=null;for(const k of p.order){const c=p.calls[k];if(c.act!=null)dl=Math.round((c.act-c.t)/60)}
+    const hasAct=dl!=null; if(!hasAct) dl=p.skipped?null:p.pred!=null?p.pred:(T>p.t+59?Math.floor((T-p.t)/60):null);
+    const cls=p.state==='odjechał'?'gone':p.train?'act':''; const late=dl!=null&&dl>0?'late':dl!=null?'ok':'';
+    const cells=[st].map(k=>{const c=p.calls[k];if(!c)return '<td></td><td></td><td></td><td></td><td></td>';
+      const tA=c.orig?'—':(c.taEst?'~':'')+fmt(c.ta), tD=c.term?'—':(c.est?'~':'')+fmt(c.t);   // początek / koniec biegu
+      const ra=c.stop?(c.arr!=null?fmt(c.arr):'')+(c.act!=null?' / '+fmt(c.act):''):(c.act!=null?'<i>'+fmt(c.act)+'</i>':'');
+      return `<td class="n">${c.stop?tA:'<i class="pass">'+tD+'</i>'}</td><td class="n">${c.stop?tD:'<i class="pass">'+tD+'</i>'}</td><td class="n">${ra}</td><td><button class="trk" data-i="${i}" data-st="${k}" title="${c.trkSrc?'wg Portalu Pasażera':'przyjęty – do weryfikacji'}">${c.trk}${c.trkSrc?'':'?'}</button>${c.sugTrk&&c.sugTrk!==c.trk?`<span class="sug">dysp.: ${c.sugTrk}</span>`:''}</td><td class="${c.trkAct&&c.trkAct!==c.trk?'diff':''}">${c.trkAct||''}</td>`}).join('');
+    const bro=p.order.filter(k=>ST[k].prz).map(k=>{const c=p.calls[k];return `<br><small style="color:#8a939c">${ST[k].name.replace(/^(Kraków|Zabierzów) /,'')} ${c.stop?'~'+fmt(c.ta)+' / ~'+fmt(c.t):'<i>~'+fmt(c.t)+'</i>'}</small>`}).join('');
+    return `<tr data-i="${i}" class="${cls} ${late}"><td><span class="${fast?'ic':''}">${esc(p.cat)} ${esc(p.nr)}</span>${p.name?' <small>'+esc(p.name)+'</small>':''}${p.car?'<br><small style="color:#8a939c">'+esc(p.car)+'</small>':''}</td><td>${esc(p.from)} – ${esc(p.to)}${bro}</td><td>${p.dirTxt}</td>${cells}<td class="n d">${dl==null?'':(hasAct?'':'≈')+(dl>0?'+'+dl:dl)+' min'}</td><td>${esc(p.skipped?'przed dyżurem':p.state==='plan'?'':p.state==='czeka'?(p.waitStock||(p.fromQ&&!p.fromQ.skipped&&!p.train)?'czeka na skład':'czeka na szlak'):p.state)}</td></tr>`}).join('');
+  const ttb=document.getElementById('ttb');ttb.innerHTML=rows;
+  if(TTSCROLL&&ttb.offsetParent){TTSCROLL=0;const tr=[...ttb.rows].find(r=>{const c=plan[+r.dataset.i].calls[st];return Math.max(c.ta||0,c.t)>=T-60});   // przewiń do bieżącej godziny
+    const box=document.querySelector('.tt');if(tr)box.scrollTop=Math.max(0,tr.offsetTop-box.querySelector('thead').offsetHeight)}
+  let wrong=0;for(const p of plan)for(const k of STS){const c=p.calls[k];if(c&&c.trkAct&&c.trkAct!==c.trk)wrong++}
+  const done=plan.filter(p=>p.act!=null),nAct=plan.filter(p=>!p.skipped).length, sum=done.reduce((a,p)=>{let d=0;for(const k of p.order){const c=p.calls[k];if(c.act!=null)d=Math.round((c.act-c.t)/60)}return a+Math.max(0,d)},0);
+  document.getElementById('stats').innerHTML=`<span>obsłużone: <b>${done.length}/${nAct}</b></span><span>suma opóźnień: <b>${sum} min</b></span><span>na stacji i szlaku: <b>${trains.length}</b></span><span>przyjęte na inny tor niż planowy: <b>${wrong}</b></span><span>minięcia „Stój”: <b>${cnt.spad}</b></span><span>Sz: <b>${cnt.sz}</b></span><span>wjazdy na tor zamknięty: <b>${cnt.closed}</b></span><span>rozprucia: <b>${cnt.rozp}</b></span><span>zdarzenia: <b>${cnt.acc}</b></span>`;
+}
+
+/* ================= DYSPOZYTOR ================= */
+const DK=[]; let dkDirty=1;
+function dk(text,ack,alarm){DK.unshift({id:mid++,T,role:'dk',who:'Dyspozytor',text,ack:ack?0:null,alarm:!!alarm});if(DK.length>150)DK.pop();dkDirty=1}
+const pname=p=>`${p.cat} ${p.nr}`;
+const expT=p=>p.act!=null?p.act:p.train?p.t+Math.max(0,p.pred||0)*60:p.t+p.delay;
+const slowP=p=>p.anyStop||FR(p.cat), fastP=p=>!p.anyStop&&!FR(p.cat);
+let dkNext=0; const dkWaitT={};
+// tor do wyprzedzania na stacji: [dla jadących E, dla jadących W], tor główny zasadniczy
+const OVT={zb:{E:'3',W:'3',main:{E:'1',W:'2'},grp:{E:'3',W:'3'}},mn:{E:'3',W:'4',main:{E:'1',W:'2'},grp:{E:'m3',W:'m4'}}};
+function dispatcher(){
+  if(T<dkNext) return; dkNext=T+20;
+  for(const p of plan){ // zapowiedź opóźnień
+    if(!p.train&&!p.dkSaid&&p.delay>=300&&T>=p.t-25*60){p.dkSaid=1;
+      dk(`Pociąg ${pname(p)} (${p.from} – ${p.to}) ma opóźnienie ok. +${Math.round(p.delay/60)} min.`)}
+  }
+  for(const k of Object.keys(LINES)){const w=plan.filter(p=>p.state==='czeka'&&p.inL===k);
+    if(w.length&&(!dkWaitT[k]||T-dkWaitT[k]>600)){dkWaitT[k]=T;
+      dk(`Na szlaku od ${LINES[k].ends[w[0].dir==='E'?0:1]} czekają na wolny tor szlakowy: ${w.slice(0,6).map(pname).join(', ')}${w.length>6?` i ${w.length-6} innych`:''}. Sprawdź kierunek blokady i tory szlakowe.`)}}
+  for(const dir of ['E','W']){ // sugestie kolejności (wyprzedzanie na pierwszej stacji na drodze pociągu)
+    const L=plan.filter(p=>p.dir===dir&&p.rt!=='AIR'&&p.act==null&&expT(p)>T-300&&expT(p)<T+30*60).sort((a,b)=>expT(a)-expT(b));
+    for(let i=0;i<L.length-1;i++){const A=L[i],B=L[i+1],gap=expT(B)-expT(A);
+      const need=(slowP(A)&&fastP(B))||(FR(A.cat)&&!FR(B.cat));
+      if(!need||A.sug||gap>(FR(A.cat)?480:360)||gap<-30) continue;
+      if(A.train&&A.train.path&&!isLine(E[A.train.path[A.train.path.length-1]].sec)) continue; // już w stacji
+      const st=firstSt(A); if(!st||firstSt(B)!==st) continue;
+      const O=OVT[st], main=O.main[dir], trk=CLOSED[O.grp[dir]]?(main===O.main.E?O.main.W:O.main.E):O[dir];
+      A.sug=1;A.calls[st].sugTrk=trk;
+      dk(`Za pociągiem ${pname(A)} jedzie ${pname(B)} (odstęp ok. ${Math.max(1,Math.round(gap/60))} min). Proponuję przyjąć ${pname(A)} w ${ST[st].name=== 'Zabierzów'?'Zabierzowie':'Mydlnikach'} na tor ${trk} i przepuścić ${pname(B)} torem ${main}, potem wyprawić ${pname(A)}.`,1);
+    }
+  }
+}
+/* ================= ZDARZENIA LOSOWE ================= */
+const INC=[{type:'potracenie',at:hm('08:00')+rnd()*7*3600,on:rnd()<.7},{type:'awaria',at:hm('07:00')+rnd()*9*3600,on:rnd()<.6}];
+for(const I of INC) if(I.at<T+900) I.at=T+900+rnd()*Math.max(1800,hm('17:00')-T-900);
+for(const w of WORKS) if(w.u<=T){w.asked=w.started=w.done=1}
+const lineName=k=>LINES[k]?LINES[k].name:'';
+const otherLine=k=>LINES[LPAIR[k]]?LPAIR[k]:null;
+function incidents(){
+  for(const I of INC){ if(!I.on||I.done) continue;
+    if(!I.state&&T>=I.at){
+      const t=trains.find(t=>{const sec=E[t.path[t.path.length-1]].sec;return isLine(sec)&&!t.exiting&&t.v>8&&!t.blockedUntil});
+      if(!t){I.at=T+60;continue}
+      const k=lineOfSec(E[t.path[t.path.length-1]].sec), o=otherLine(k); I.state=1;I.tid=t.id;I.k=k;I.o=o;cnt.acc++;
+      if(I.type==='potracenie'){
+        I.until=T+6600+rnd()*1800;I.halt=o?T+900:0;t.blockedUntil=I.until;LINES[k].closed=1;if(o)LINES[o].halt=I.halt;
+        log(`!!! ${pname(t.p)} potrącił osobę na szlaku ${lineName(k)}`,'w');
+        radio('ms',t,`${callOf(t)}! Maszynista pociągu ${t.p.nr}: potrąciłem osobę na szlaku ${lineName(k)}! Hamowałem nagle, stoję. Proszę o wstrzymanie ruchu po torze sąsiednim i wezwanie służb.`,1,1);
+        dk(`Przyjąłem zgłoszenie o potrąceniu osoby przez ${pname(t.p)} na szlaku ${lineName(k)}. ${o?`Wstrzymaj ruch po torze sąsiednim (${lineName(o)}) na ok. 15 min.`:''} Tor ${k.slice(-1)} szlaku zamknięty do odwołania – przewidywane ok. 2 godziny.`,1,1);
+      } else {
+        I.until=T+900+rnd()*900;t.blockedUntil=I.until;
+        log(`${pname(t.p)} – awaria pojazdu na szlaku ${lineName(k)}`,'w');
+        radio('ms',t,`${callOf(t)}, maszynista pociągu ${t.p.nr}: awaria pojazdu – spadek ciśnienia w przewodzie głównym, stoję na szlaku ${lineName(k)}. Usuwam usterkę, potrzebuję ok. ${Math.round((I.until-T)/60)} min.`,1);
+        dk(`Pociąg ${pname(t.p)} stoi na szlaku ${lineName(k)} z powodu awarii (ok. ${Math.round((I.until-T)/60)} min). Pociągi za nim zatrzymają się na SBL – rozważ ruch po torze sąsiednim.`,1);
+      }
+    }
+    if(I.state===1&&I.halt&&!I.haltDone&&T>=I.halt){I.haltDone=1;delete LINES[I.o].halt;
+      dk(`Służby na miejscu. Można wznowić ruch po torze sąsiednim (${lineName(I.o)}). Do odwołania prowadź ruch jednotorowy po tym torze – zmieniaj kierunek blokady (ZK).`,1)}
+    if(I.state===1&&T>=I.until){I.state=2;I.done=1;const t=trains.find(x=>x.id===I.tid);
+      if(t){t.blockedUntil=0;radio('ms',t,I.type==='potracenie'?`${callOf(t)}, maszynista pociągu ${t.p.nr}: policja i prokurator zakończyli czynności, mogę kontynuować jazdę.`:`${callOf(t)}, maszynista pociągu ${t.p.nr}: usterka usunięta, kontynuuję jazdę.`)}
+      if(I.type==='potracenie'){LINES[I.k].closed=0;dk(`Szlak ${lineName(I.k)} otwarty. Wracamy do ruchu dwutorowego.`,1)}
+    }
+  }
+}
+/* ================= RENDER WIADOMOŚCI ================= */
+const dkEl=document.getElementById('dk');
+function renderDk(){badges();dkEl.innerHTML=DK.map(m=>`<div class="m${m.alarm?' alarm':''}"><span class="tm">${fmt(m.T,1)}</span><span class="who r-dk">Dyspozytor:</span> ${esc(m.text)}${m.ack===0?` <button data-ack="${m.id}">Przyjąłem</button>`:m.ack===1?' <span style="color:#7fe39a">✓</span>':''}</div>`).join('')||'<div class="m" style="color:#6b737c">Brak połączeń.</div>';dkDirty=0}
+dkEl.addEventListener('click',ev=>{const b=ev.target.closest('[data-ack]');if(!b)return;if(CL)return net('dkack',[+b.dataset.ack]);const m=DK.find(x=>x.id===+b.dataset.ack);if(m&&m.ack===0){m.ack=1;DK.unshift({id:mid++,T,role:'zb',who:HOMES,text:`${HOMEN} przyjął.`,ack:null});}renderDk()});
+
+/* ================= ZAPIS DYŻURU ================= */
+const SAVEKEY=MODE+'-sim-0712-v2';
+function snapshot(){
+  return JSON.stringify({v:2,mode:MODE,T,cnt,mid,rid,tid,
+    plan:plan.map(p=>{const o={};for(const k of ['nr','delay','dwellMin','spawn','state','act','pred','len','dkSaid','sug'])o[k]=p[k];o.calls=JSON.parse(JSON.stringify(p.calls));return o}),
+    trains:trains.map(t=>Object.assign({},t,{p:plan.indexOf(t.p)})),
+    routes:routes.map(r=>Object.assign({},r)),
+    lockS:Object.fromEntries(Object.entries(lockS).map(([k,r])=>[k,r.id])),
+    sw:Object.fromEntries(Object.values(SW).map(x=>[x.id,{pos:x.pos,moving:x.moving,target:x.target,locks:x.locks.map(q=>q.id),damaged:x.damaged||0,repairAt:x.repairAt||0,sdSaid:x.sdSaid||0}])),
+    lines:Object.fromEntries(Object.entries(LINES).map(([k,l])=>[k,{dir:l.dir,closed:l.closed||0,halt:l.halt||0}])),
+    SZ,CLOSED,RADIO,DK,works:WORKS.map(w=>({asked:w.asked,started:w.started,done:w.done,nag:w.nag})),INC,
+    log:[...logEl.children].slice(0,200).map(d=>[d.textContent,d.className])});
+}
+function restore(str){
+  const S=JSON.parse(str); if(!S||S.v!==2) throw new Error('nieznany format (zapisy sprzed dodania Mydlnik nie są obsługiwane)');
+  if(S.mode!==MODE) throw new Error(`zapis pochodzi z innego pulpitu (${({zb:'Zabierzów',mn:'Kraków Mydlniki',lcs:'LCS Kraków Mydlniki'})[S.mode]})`);
+  if(S.plan.length!==plan.length||S.plan.some((o,i)=>plan[i].nr!==o.nr)) throw new Error('zapis pochodzi z innego rozkładu');
+  T=S.T;Object.assign(cnt,S.cnt);mid=S.mid;rid=S.rid;tid=S.tid;
+  S.plan.forEach((o,i)=>{Object.assign(plan[i],o);plan[i].train=null});
+  trains.length=0;for(const o of S.trains){const t=Object.assign({},o,{p:plan[o.p]});t.p.train=t;trains.push(t)}
+  routes.length=0;for(const k in routeFrom)delete routeFrom[k];const byId={};
+  for(const o of S.routes){routes.push(o);byId[o.id]=o;if(!o.dropped)routeFrom[o.start]=o}
+  for(const k in lockS)delete lockS[k];for(const [k,id] of Object.entries(S.lockS))if(byId[id])lockS[k]=byId[id];
+  for(const [id,o] of Object.entries(S.sw))Object.assign(SW[id],o,{locks:(o.locks||[]).map(i=>byId[i]).filter(Boolean)});
+  for(const [k,o] of Object.entries(S.lines)){Object.assign(LINES[k],o);if(!o.halt)delete LINES[k].halt}
+  for(const k in SZ)delete SZ[k];Object.assign(SZ,S.SZ);for(const k in CLOSED)delete CLOSED[k];Object.assign(CLOSED,S.CLOSED);
+  RADIO.length=0;RADIO.push(...S.RADIO);DK.length=0;DK.push(...S.DK);
+  WORKS.forEach((w,i)=>Object.assign(w,S.works[i]));INC.forEach((I,i)=>{for(const k in I)delete I[k];Object.assign(I,S.INC[i])});
+  logEl.innerHTML='';for(const [tx,c] of S.log){const d=document.createElement('div');d.textContent=tx;if(c)d.className=c;logEl.appendChild(d)}
+  computeOcc();for(const s of Object.values(SIG))s.a=asp(s);radioDirty=1;dkDirty=1;dkNext=0;renderTT();draw();
+}
+const sInfo=t=>{document.getElementById('saveInfo').textContent=t};
+function saveLocal(key,quiet){try{localStorage.setItem(key,snapshot());if(!quiet)sInfo(`Zapisano dyżur – stan na ${fmt(T,1)}.`);return true}catch(e){if(!quiet)sInfo('Nie udało się zapisać w tej przeglądarce – użyj „Kopiuj zapis”.');return false}}
+document.getElementById('bSave').addEventListener('click',()=>saveLocal(SAVEKEY));
+document.getElementById('bLoad').addEventListener('click',()=>{let str=null;try{str=localStorage.getItem(SAVEKEY)||localStorage.getItem(SAVEKEY+'-auto')}catch(e){}
+  if(!str)return sInfo('Brak zapisanego dyżuru w tej przeglądarce.');
+  try{restore(str);sInfo(`Wczytano dyżur – stan na ${fmt(T,1)}.`);log('Wczytano zapisany dyżur','g')}catch(e){sInfo('Nie udało się wczytać: '+e.message)}});
+document.getElementById('bCopy').addEventListener('click',async()=>{const str=snapshot();try{await navigator.clipboard.writeText(str);sInfo(`Skopiowano zapis (${Math.round(str.length/1024)} kB) – wklej go np. do pliku tekstowego.`)}catch(e){document.getElementById('pasteBox').hidden=false;const ta=document.getElementById('pasteTa');ta.value=str;ta.select();sInfo('Schowek niedostępny – zaznaczyłem zapis w polu poniżej, skopiuj go (Ctrl+C).')}});
+document.getElementById('bPaste').addEventListener('click',()=>{const b=document.getElementById('pasteBox');b.hidden=!b.hidden});
+document.getElementById('bPasteGo').addEventListener('click',()=>{try{restore(document.getElementById('pasteTa').value.trim());sInfo(`Wczytano dyżur z tekstu – stan na ${fmt(T,1)}.`);log('Wczytano dyżur z tekstu','g')}catch(e){sInfo('Nie udało się wczytać: '+e.message)}});
+let lastAuto=performance.now();
+
+/* ================= PĘTLA ================= */
+let last=performance.now();
+function loop(now){
+  const real=Math.min(.25,(now-last)/1000);last=now;
+  if(run&&!CL){let sim=real*speed;while(sim>0){const d=Math.min(.2,sim);step(d);sim-=d}}
+  if(MP.on&&!CL&&now-MP.last>500){MP.last=now;mpTick()}
+  draw();
+  if(now-lastTT>700){renderTT();lastTT=now}
+  if(run&&!CL&&now-lastAuto>60000){lastAuto=now;saveLocal(SAVEKEY+'-auto',true)}
+  requestAnimationFrame(loop);
+}
+step(0);draw();renderTT();
+log(`Początek dyżuru – ${HOMEN} „${HOMES}”, dyżur 07.12.2026 (poniedziałek), od ${String(H0).padStart(2,'0')}:00 do 18:00.${HAS.mn?' Rozkład dla Mydlnik tymczasowy (szacowany) – do zastąpienia rzeczywistym.':''}`,'g');
+requestAnimationFrame(loop);
+/* ================= GRA Z KOLEGĄ (room: prowadzący liczy symulację, gość dostaje stan i wysyła polecenia) ================= */
+const EDK=Object.keys(E), SWK=Object.keys(SW), SIGK=Object.keys(SIG), LNK=Object.keys(LINES), EDI={};EDK.forEach((k,i)=>EDI[k]=i);
+MP.sig={};MP.sent={r:{},d:{}};MP.logQ=[];MP.last=0;
+const myPeer=()=>{const p=ROOM&&ROOM.peers().find(x=>x.sameTab);return p?p.peer:null};
+function mpInfo(t){document.getElementById('mpInfo').textContent=t}
+// --- prowadzący: wykonanie polecenia gościa ---
+const NETF={setRoute,routeTo,applyChain,cancelRoute,throwSwitch,changeDir,giveSz,toggleTrack};
+function stOfCmd(fn,a){try{
+  if(fn==='applyChain') return [stOfId(a[0][0][0])];
+  if(fn==='toggleTrack') return [TRACKS[a[0]].st];
+  if(fn==='changeDir') return LINES[a[0]].sts.filter(Boolean);
+  if(fn==='setRoute'||fn==='routeTo'||fn==='cancelRoute'||fn==='giveSz') return SIG[a[0]]?[stOfId(a[0])]:[];
+  if(fn==='throwSwitch') return SW[a[0]]?[stOfId(a[0])]:[];
+ }catch(e){}return []}
+function onCmd(msg){
+  if(!MP.on||CL||!msg.data) return; const {fn,a}=msg.data; let text='',err=0;
+  if(fn==='ack'||fn==='dkack'||fn==='ackall'){
+    for(const m of (fn==='dkack'?DK:RADIO)) if(fn==='ackall'?m.ack===0:m.id===+a[0]&&m.ack===0){m.ack=1;if(fn!=='dkack')radio('zb',null,`${HOMEN} przyjął.`)}
+    if(fn==='ackall') for(const m of DK) if(m.ack===0) m.ack=1;
+    dkDirty=radioDirty=1;return}
+  if(!NETF[fn]||!Array.isArray(a)){return}
+  const sts=stOfCmd(fn,a);
+  if(!sts.length||!sts.some(s=>MP.guest.includes(s))){text='To nie jest Twój posterunek.';err=1}
+  else{NET=1;try{NETF[fn](...a);text=LASTSAY.t;err=LASTSAY.e}catch(e){text='Polecenie odrzucone.';err=1}NET=0}
+  ROOM.emit('say',{to:msg.peer,t:String(text).slice(0,300),e:err?1:0}).catch(()=>{});
+}
+// --- prowadzący: rozsyłanie stanu ---
+function packSt(){
+  const ec=EDK.map(id=>{if(occE[id])return 'r';const r=lockS[E[id].sec];return r&&r.edges.includes(id)?(r.type==='P'?(r.cancel?'c':'g'):'w'):'f'}).join('');
+  return {T:Math.round(T),run:run?1:0,sp:speed,sw:SWK.map(k=>{const x=SW[k];return x.pos+(x.damaged?'d':x.moving?'m':'.')}).join(''),
+    sg:SIGK.map(k=>SIG[k].a).join(','),ed:ec,tr:trains.map(t=>[t.id,t.p.nr,t.p.cat,t.dir,EDI[t.path[t.path.length-1]],Math.round(t.v*10)]),
+    ln:LNK.map(k=>{const L=LINES[k];return L.dir+(L.closed?1:0)+(L.halt>T?1:0)}).join(''),cl:Object.keys(CLOSED).filter(k=>CLOSED[k]),cnt};
+}
+function rowSig(p){return JSON.stringify([p.state,p.pred,p.act,p.train&&!p.train.gone?1:0,p.skipped?1:0,Object.entries(p.calls).map(([k,c])=>[k,c.act,c.arr,c.trkAct,c.trk,c.sugTrk])])}
+function mpTick(){
+  if(!MP.on||CL||!ROOM||!ROOM.connected()) return;
+  ROOM.emit('st',packSt()).catch(()=>{});
+  let batch=[],size=0;const flush=()=>{if(batch.length){ROOM.emit('tt',{r:batch}).catch(()=>{});batch=[];size=0}};
+  plan.forEach((p,i)=>{const s=rowSig(p);if(MP.sig[i]===s)return;MP.sig[i]=s;const row=[i,s];size+=s.length+8;batch.push(row);if(size>3000)flush()});flush();
+  for(const [key,arr] of [['r',RADIO],['d',DK]]){let out=[],sz=0;
+    for(const m of arr.slice(0,40)){const k=m.id+':'+m.ack;if(MP.sent[key][m.id]===k)continue;MP.sent[key][m.id]=k;
+      const o={id:m.id,T:m.T,role:m.role,who:m.who,text:String(m.text).slice(0,400),ack:m.ack,alarm:m.alarm};sz+=JSON.stringify(o).length;out.push(o);
+      if(sz>3000){ROOM.emit('ms',{k:key,m:out}).catch(()=>{});out=[];sz=0}}
+    if(out.length) ROOM.emit('ms',{k:key,m:out}).catch(()=>{})}
+  if(MP.logQ.length){let out=[],sz=0;for(const l of MP.logQ.splice(0)){sz+=l[0].length+10;out.push(l);if(sz>3000){ROOM.emit('lg',{l:out}).catch(()=>{});out=[];sz=0}}if(out.length)ROOM.emit('lg',{l:out}).catch(()=>{})}
+}
+function mpReset(){MP.sig={};MP.sent={r:{},d:{}}}
+// --- gość: przyjmowanie stanu ---
+function applySt(d){
+  T=d.T;run=!!d.run;speed=d.sp;
+  SWK.forEach((k,i)=>{const x=SW[k];x.pos=d.sw[2*i];x.damaged=d.sw[2*i+1]==='d'?1:0;x.moving=d.sw[2*i+1]==='m'?1:0});
+  const aa=d.sg.split(',');SIGK.forEach((k,i)=>SIG[k].a=aa[i]||'S1');
+  for(const k in occ)delete occ[k];for(const k in occE)delete occE[k];
+  EDK.forEach((id,i)=>{const c=d.ed[i];CLE[id]=c;if(c==='r'){occE[id]=1;occ[E[id].sec]=1}});
+  trains.length=0;for(const [id,nr,cat,dir,ei,v] of d.tr) trains.push({id,p:{nr:String(nr),cat:String(cat)},dir,path:[EDK[ei]],head:0,v:v/10});
+  LNK.forEach((k,i)=>{const s=d.ln.slice(3*i,3*i+3);LINES[k].dir=s[0];LINES[k].closed=s[1]==='1'?1:0;if(s[2]==='1')LINES[k].halt=T+60;else delete LINES[k].halt});
+  for(const k in CLOSED)delete CLOSED[k];for(const k of d.cl||[])CLOSED[k]=true;Object.assign(cnt,d.cnt||{});
+  bPlay.textContent=run?'❚❚ (prowadzący)':'▶ (prowadzący)';
+}
+function applyTT(d){for(const [i,s] of d.r){const p=plan[i];if(!p)continue;try{const [state,pred,act,tr,sk,calls]=JSON.parse(s);
+  Object.assign(p,{state,pred,act,skipped:!!sk});p.train=tr?{}:null;for(const [k,a,ar,ta,trk,sg] of calls){const c=p.calls[k];if(c)Object.assign(c,{act:a,arr:ar,trkAct:ta,trk,sugTrk:sg})}}catch(e){}}}
+function applyMs(d){const arr=d.k==='d'?DK:RADIO;for(const o of d.m){const i=arr.findIndex(x=>x.id===o.id);if(i>=0)arr[i]=o;else arr.push(o)}arr.sort((a,b)=>b.id-a.id);radioDirty=dkDirty=1}
+function applyLg(d){for(const [tx,c] of d.l){const el=document.createElement('div');el.textContent=tx;if(c)el.className=c;logEl.prepend(el)}while(logEl.children.length>300)logEl.lastChild.remove()}
+// --- uruchomienie (pokój dostępny tylko w artefakcie na claude.ai) ---
+roomP.then(R=>{if(!R)return;
+  document.getElementById('mpBox').hidden=false;
+  const sel=document.getElementById('mpSt');sel.innerHTML=SCREENS.map((s,i)=>`<label><input type="checkbox" value="${s.st}"${i===0?' checked':''}> ${ST[s.st].name}</label>`).join('');
+  const selDis=d=>sel.querySelectorAll('input').forEach(x=>x.disabled=d);
+  ROOM.onPeers(ch=>{const ps=ch.peers.filter(p=>!p.sameTab&&p.presence&&p.presence.role);
+    if(!CL&&MP.on&&ch.joined.some(p=>!p.sameTab)) mpReset();
+    if(CL&&!ch.peers.some(p=>p.peer===MP.hostPeer)) say('Prowadzący rozgrywkę opuścił grę – stan zatrzymany.',1);
+    document.getElementById('mpPeers').textContent=ch.peers.map(p=>(p.sameTab?'Ty':p.guest?'gość z zewnątrz':'uczestnik')+(p.presence&&p.presence.role?` (${p.presence.role==='host'?'prowadzący':'gość'})`:'')).join(' · ')});
+  if(CL){
+    MP.on=true;
+    for(const [tp,fn] of [['st',applySt],['tt',d=>applyTT(d)],['ms',applyMs],['lg',applyLg]]) ROOM.on(tp,m=>{if(m.peer===MP.hostPeer&&m.data)fn(m.data)});
+    ROOM.on('say',m=>{if(m.peer===MP.hostPeer&&m.data&&m.data.to===myPeer())say(String(m.data.t||''),m.data.e)});
+    ROOM.presence({role:'guest'}).catch(()=>{});
+    logEl.innerHTML='';RADIO.length=0;DK.length=0;radioDirty=dkDirty=1;
+    document.getElementById('mpGo').hidden=true;selDis(true);
+    mpInfo(`Grasz jako gość. Prowadzisz: ${MP.guest.map(s=>ST[s].name).join(', ')}. Zegar i rozkład prowadzi kolega.`);
+    const g=SCREENS.find(s=>MP.guest.includes(s.st));if(g)setScreen(g.st);
+    ['bSave','bLoad','bCopy','bPaste','bMode'].forEach(id=>{const b=document.getElementById(id);if(b)b.disabled=true});
+    document.querySelectorAll('[data-sp]').forEach(b=>b.disabled=true);bPlay.disabled=true;
+  } else {
+    ROOM.on('cmd',onCmd);
+    document.getElementById('mpGo').addEventListener('click',()=>{
+      const ch=[...sel.querySelectorAll('input:checked')].map(x=>x.value);if(!MP.on&&!ch.length)return mpInfo('Zaznacz co najmniej jeden posterunek dla kolegi.');
+      MP.on=!MP.on;MP.guest=ch;
+      if(MP.on){ROOM.presence({role:'host',mode:MODE,h:H0,guest:MP.guest}).catch(()=>{});mpReset();
+        mpInfo(`Gra otwarta. Kolega prowadzi: ${MP.guest.map(s=>ST[s].name).join(', ')}. Niech otworzy ten sam artefakt i wybierze „Dołącz do gry kolegi”.`);
+        document.getElementById('mpGo').textContent='Zamknij grę';selDis(true)}
+      else{ROOM.presence({role:null,mode:null,h:null,guest:null}).catch(()=>{});mpInfo('Gra zamknięta.');document.getElementById('mpGo').textContent='Otwórz grę';selDis(false)}
+    });
+  }
+});
+
+window.__sim={planChain,search,snapshot,restore,DK,INC,setRoute,step,giveSz,toggleTrack,RADIO,cnt,throwSwitch,SW,SIG,SW,routes,trains,plan,occ,lockS,LINES,get T(){return T},set T(v){T=v}};
+window.__sim.firstSigAhead=firstSigAhead;window.__sim.routeTo=routeTo;window.__sim.execCmd=execCmd;window.__sim.WORKS=WORKS;window.__sim.setScreen=setScreen;window.__sim.E=E;window.__sim.N=N;window.__sim.SCREENS=SCREENS;window.__sim.MODE=MODE;window.__sim.callOf=callOf;window.__sim.SECPOS=SECPOS;
+document.getElementById('bMode').addEventListener('click',()=>{try{history.replaceState(null,'',location.pathname+location.search)}catch(e){location.hash=''}location.reload()});
+}
+(function(){const m=(location.hash||'').slice(1), pk=document.getElementById('pick');
+  const [mm,hh]=m.split('@');
+  if(['zb','mn','kl','lcs'].includes(mm)){START(mm,+hh||6);return}
+  let H=6;pk.hidden=false;pk.addEventListener('click',ev=>{const h=ev.target.closest('[data-h]');
+    if(h){H=+h.dataset.h;pk.querySelectorAll('[data-h]').forEach(x=>x.classList.toggle('on',x===h));return}
+    if(ev.target.closest('[data-join]')){const ji=document.getElementById('joinInfo');ji.textContent='Łączę…';
+      roomP.then(r=>{if(!r){ji.textContent='[diagnostyka: pokój gry niedostępny dla tego konta] Nie mogę połączyć się z grą. Wejdź przez imienne zaproszenie do artefaktu (nie przez link publiczny), będąc zalogowanym na claude.ai, z uprawnieniem co najmniej „Contributor”. W pliku i na GitHub Pages gra z kolegą nie działa.';return}
+        let done=0;const look=()=>{if(done)return;const h=r.peers().find(p=>!p.sameTab&&p.presence&&p.presence.role==='host'&&p.presence.mode);
+          if(!h){ji.textContent=`Czekam, aż kolega otworzy grę (przycisk „Otwórz grę”)… [diagnostyka: połączenie z pokojem: ${r.connected()?'tak':'nie'}, osób w pokoju: ${r.peers().length}, prowadzący: brak]`;return}
+          done=1;pk.hidden=true;START(String(h.presence.mode),+h.presence.h||6,{cl:1,host:h.peer,guest:(h.presence.guest||[]).map(String)})};
+        r.onPeers(look,e=>{ji.textContent='Platforma odmówiła połączenia z pokojem gry (kod: '+((e&&e.code)||'?')+').'});setInterval(look,1500);look()});return}
+    const b=ev.target.closest('[data-mode]');if(!b)return;pk.hidden=true;
+    try{history.replaceState(null,'','#'+b.dataset.mode+(H>6?'@'+H:''))}catch(e){}START(b.dataset.mode,H)})})();
+</script>
+</body>
+</html>
